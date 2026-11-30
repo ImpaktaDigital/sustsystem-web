@@ -196,6 +196,7 @@ export function PlantGeneratorPage() {
     onSuccess: ({ record: r, archived }) => {
       setProgress(null);
       queryClient.invalidateQueries({ queryKey: ['plants', id] });
+      queryClient.invalidateQueries({ queryKey: ['enterprise', id] });
       queryClient.invalidateQueries({ queryKey: ['audit'] });
       notifySuccess(`${r.title} ${rev(r.revision)} emitida`);
       if (!archived) notifyError(null, 'A planta foi emitida, mas o PDF não foi arquivado. Use "Baixar PDF" na lista para arquivá-lo.');

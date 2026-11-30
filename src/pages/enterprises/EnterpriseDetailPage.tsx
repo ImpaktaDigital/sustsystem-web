@@ -128,8 +128,8 @@ export function EnterpriseDetailPage() {
       <Tabs value={tab} onChange={(v) => setParams(v && v !== 'dados' ? { aba: v } : {}, { replace: true })} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="dados">Dados</Tabs.Tab>
-          <Tabs.Tab value="plantas">Plantas</Tabs.Tab>
-          <Tabs.Tab value="fotos">Fotos</Tabs.Tab>
+          <Tabs.Tab value="plantas">Plantas{e.counts ? ` (${e.counts.plants})` : ''}</Tabs.Tab>
+          <Tabs.Tab value="fotos">Fotos{e.counts ? ` (${e.counts.photos})` : ''}</Tabs.Tab>
           <Tabs.Tab value="equipe">Equipe ({e.assignments?.length ?? 0})</Tabs.Tab>
           {can('audit.read') && <Tabs.Tab value="historico">Histórico</Tabs.Tab>}
         </Tabs.List>

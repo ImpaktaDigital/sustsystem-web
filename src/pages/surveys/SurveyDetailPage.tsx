@@ -195,7 +195,7 @@ export function SurveyDetailPage() {
       reviewNotes: reviewNotes.trim() || undefined,
       features: survey!.features.map((f) => ({ id: f.id, include: !!decisions[f.id]?.include, typeId: decisions[f.id]?.typeId ?? undefined, name: decisions[f.id]?.name?.trim() || undefined })),
     }),
-    onSuccess: () => { refresh(); queryClient.invalidateQueries({ queryKey: ['areas'] }); notifySuccess('Levantamento aprovado: áreas e elementos criados no empreendimento'); },
+    onSuccess: () => { refresh(); queryClient.invalidateQueries({ queryKey: ['areas'] }); queryClient.invalidateQueries({ queryKey: ['enterprise'] }); notifySuccess('Levantamento aprovado: áreas e elementos criados no empreendimento'); },
     onError: (e) => notifyError(e),
   });
 

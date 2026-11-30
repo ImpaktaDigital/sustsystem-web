@@ -128,6 +128,8 @@ export interface Enterprise extends Address {
   responsible: UserSummary | null;
   activities?: Activity[];
   assignments?: Array<{ user: UserSummary }>;
+  /** Totais das abas (só no detalhe). */
+  counts?: { plants: number; photos: number };
 }
 
 export interface Member {

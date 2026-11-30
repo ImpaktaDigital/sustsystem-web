@@ -92,7 +92,7 @@ test('gestor faz a triagem: cadastra cliente/empreendimento do pré-cadastro e a
 
   // As fotos do levantamento aprovado ficam no empreendimento
   await page.getByRole('link', { name: 'Voltar ao empreendimento' }).click();
-  await page.getByRole('tab', { name: 'Fotos' }).click();
+  await page.getByRole('tab', { name: 'Fotos (1)' }).click();
   await expect(page.getByText('Poço 01')).toBeVisible();
   await expect(page.getByRole('img', { name: 'Poço 01' })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/42-empreendimento-fotos.png` });
