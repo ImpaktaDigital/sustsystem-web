@@ -57,6 +57,7 @@ test('engenheira posiciona elemento, gera prévia e emite planta de delimitaçã
   await page.getByRole('menuitem', { name: 'Planta de delimitação' }).click();
   await expect(page.getByRole('heading', { name: 'Nova planta de delimitação' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Responsável técnico' })).toHaveValue('Elisa Engenheira');
+  await expect(page.getByRole('textbox', { name: 'Cotas (medida de cada lado)' })).toHaveValue('Todas as áreas'); // padrão na delimitação
   await page.getByRole('button', { name: 'Gerar prévia' }).click();
   await expect(page.getByTestId('plant-preview')).toBeVisible({ timeout: 120_000 });
   await shot(page, '31-planta-previa');

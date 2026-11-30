@@ -1,5 +1,5 @@
 import { clip, degrees, endPath, PDFDocument, PDFFont, PDFPage, popGraphicsState, pushGraphicsState, rectangle, rgb, StandardFonts, type RGB } from 'pdf-lib';
-import type { PlantKind, PlantSnapshotArea, PlantSnapshotElement } from '../api/types';
+import type { PlantKind, PlantSnapshotArea, PlantSnapshotElement, SideLabels } from '../api/types';
 import { formatHa, segment, type LngLat } from '../lib/geodesy';
 import { fromUtm, toDms, toUtm } from '../lib/crs';
 import { codeFontSize, shapePath, textOffsetY } from '../lib/symbols';
@@ -21,6 +21,8 @@ export interface PlantSpec {
   hemisphere: 'N' | 'S';
   epsg: number;
   basemap: 'satellite' | 'streets';
+  /** Cotas: comprimento de cada lado (m) ao longo do lado, do lado de fora da área. */
+  sideLabels: SideLabels;
   center: LngLat;
   organizationName: string;
   enterprise: { name: string; code: string | null; street: string | null; number: string | null; district: string | null; city: string | null; state: string | null; carNumber: string | null; propertyRegistration: string | null; latitude: number | null; longitude: number | null };
@@ -118,6 +120,31 @@ class Canvas {
     const dx = o.align === 'center' ? -w / 2 : o.align === 'right' ? -w : 0;
     this.rect(x + dx - 0.6, y - 0.4, w + 1.2, h + 0.6, { fill: WHITE, opacity: 0.82 });
     this.text(s, x, y, size, o);
+  }
+
+  /**
+   * Rótulo centrado em (x, y) mm e girado no ângulo da folha (graus, y para baixo), com fundo branco — usado nas cotas.
+   * O texto nunca fica de cabeça para baixo.
+   */
+  alignedLabel(s: string, x: number, y: number, angleDeg: number, size: number, o: { bold?: boolean; color?: RGB } = {}) {
+    const font = o.bold ? this.bold : this.font;
+    const t = safe(s);
+    let a = -angleDeg; // no PDF o eixo y sobe
+    if (a > 90) a -= 180;
+    if (a < -90) a += 180;
+    const r = (a * Math.PI) / 180;
+    const u = [Math.cos(r), Math.sin(r)];
+    const v = [-Math.sin(r), Math.cos(r)];
+    const w = font.widthOfTextAtSize(t, size);
+    const cap = size * 0.72;
+    const pad = 0.5 * PT;
+    const cx = x * PT;
+    const cy = this.y(y);
+    this.page.drawRectangle({
+      x: cx - u[0] * (w / 2 + pad) - v[0] * (cap / 2 + pad), y: cy - u[1] * (w / 2 + pad) - v[1] * (cap / 2 + pad),
+      width: w + 2 * pad, height: cap + 2 * pad, rotate: degrees(a), color: WHITE, opacity: 0.85,
+    });
+    this.page.drawText(t, { x: cx - u[0] * (w / 2) - v[0] * (cap / 2), y: cy - u[1] * (w / 2) - v[1] * (cap / 2), size, font, rotate: degrees(a), color: o.color ?? BLACK });
   }
 
   /** Caminho SVG (em mm, y para baixo) a partir da origem da folha. Espessuras também em mm (o pdf-lib aplica a escala). */
@@ -330,6 +357,9 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
         c.label(formatHa(a.areaM2), cx, cy + 1.2, fsBase - 0.5, { align: 'center' });
       }
     }
+    // Cotas: medida de cada lado em metros, ao longo do lado e do lado de fora da área
+    const cotaAreas = spec.sideLabels === 'all' ? areas : spec.sideLabels === 'table' ? tableAreas : [];
+    for (const a of cotaAreas) drawSideLabels(c, a, proj, fsBase - 1);
     // Vértices numerados das áreas com quadro
     tableAreas.forEach((a, i) => {
       const ring = openRing(a.geometry.coordinates[0]);
@@ -418,6 +448,36 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
 
 // ───────────── Componentes ─────────────
 
+/**
+ * Cotas de uma área: para cada lado (contorno e furos), o comprimento geodésico em metros no meio do lado, alinhado a ele
+ * e deslocado para fora do polígono. Lados curtos demais para o texto na escala da planta ficam só no quadro de vértices.
+ */
+function drawSideLabels(c: Canvas, a: PlantSnapshotArea, proj: ReturnType<typeof paperProjection>, fs: number) {
+  const textH = (fs * 0.72) / PT;
+  a.geometry.coordinates.forEach((coords, ringIndex) => {
+    const ring = openRing(coords);
+    const pts = ring.map((p) => proj.project(p));
+    // Orientação do anel (fórmula do laço): com área positiva a normal (-dy, dx) aponta para dentro.
+    // Vale para polígonos côncavos (salas em L). Nos furos a cota vai para dentro do furo, fora da área.
+    const shoelace = pts.reduce((s, [x1, y1], j) => { const [x2, y2] = pts[(j + 1) % pts.length]; return s + x1 * y2 - x2 * y1; }, 0);
+    const sign = (shoelace > 0 ? -1 : 1) * (ringIndex === 0 ? 1 : -1);
+    ring.forEach((p, j) => {
+      const q = ring[(j + 1) % ring.length];
+      const [x1, y1] = pts[j];
+      const [x2, y2] = pts[(j + 1) % pts.length];
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      const text = `${nf(segment(p, q).distanceM)} m`;
+      if (len < c.width(text, fs) + 2) return;
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      const nx = (-(y2 - y1) / len) * sign;
+      const ny = ((x2 - x1) / len) * sign;
+      const off = textH / 2 + 1;
+      c.alignedLabel(text, mx + nx * off, my + ny * off, (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI, fs);
+    });
+  });
+}
+
 function legendItems(spec: PlantSpec, areas: PlantSnapshotArea[]) {
   const types = new Map<string, string>();
   areas.forEach((a) => types.set(a.typeName, a.color));
@@ -476,6 +536,7 @@ function notes(spec: PlantSpec, areas: PlantSnapshotArea[]) {
   const list = [
     `Sistema de referência: SIRGAS 2000 / UTM zona ${spec.zone}${spec.hemisphere} (EPSG:${spec.epsg}). Coordenadas planas UTM.`,
     'Áreas, perímetros, lados e azimutes calculados no elipsoide (geodésicos).',
+    ...(spec.sideLabels !== 'none' ? ['Cotas em metros: comprimento de cada lado.'] : []),
     `Imagem de fundo: ${spec.basemap === 'satellite' ? 'Esri World Imagery (data de captura variável)' : '© colaboradores do OpenStreetMap'}.`,
   ];
   if (areas.some((a) => !a.validated)) list.push('* Área em versão ainda não validada tecnicamente.');

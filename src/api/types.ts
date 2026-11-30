@@ -314,8 +314,12 @@ export interface PlantSnapshotElement {
   sortOrder: number;
 }
 
+/** Cotas (medida de cada lado) na planta: todas as áreas, só as com quadro de vértices, ou nenhuma. */
+export type SideLabels = 'all' | 'table' | 'none';
+
 export interface PlantRecord extends PlantSummary {
-  layout: { basemap: 'satellite' | 'streets'; center: [number, number]; zone: number; hemisphere: 'N' | 'S' };
+  /** `sideLabels` ausente nas revisões emitidas antes das cotas: reimpressas sem cotas, iguais à emissão. */
+  layout: { basemap: 'satellite' | 'streets'; center: [number, number]; zone: number; hemisphere: 'N' | 'S'; sideLabels?: SideLabels };
   snapshot: {
     organization: { name: string };
     enterprise: {

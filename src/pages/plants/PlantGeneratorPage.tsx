@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
-import type { Area, Enterprise, MapElement, Member, Paginated, PlantKind, PlantRecord, PlantSnapshotArea, PlantSnapshotElement } from '../../api/types';
+import type { Area, Enterprise, MapElement, Member, Paginated, PlantKind, PlantRecord, PlantSnapshotArea, PlantSnapshotElement, SideLabels } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { LoadingBlock, PageHeader } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
@@ -54,6 +54,7 @@ export function PlantGeneratorPage() {
   const [sheet, setSheet] = useState<'auto' | SheetSize>('auto');
   const [scale, setScale] = useState<'auto' | number>('auto');
   const [basemap, setBasemap] = useState<'satellite' | 'streets'>(kind === 'LOCATION' ? 'streets' : 'satellite');
+  const [sideLabels, setSideLabels] = useState<SideLabels>(kind === 'LOCATION' ? 'none' : 'all');
   const [responsible, setResponsible] = useState<string | null>(null);
   const [issueDate, setIssueDate] = useState(today());
   const [title, setTitle] = useState(TITLES[kind]);
@@ -93,6 +94,7 @@ export function PlantGeneratorPage() {
     setKind(k);
     setTitle(TITLES[k]);
     setBasemap(k === 'LOCATION' ? 'streets' : 'satellite');
+    setSideLabels(k === 'LOCATION' ? 'none' : 'all');
     setElementTypeIds(k === 'LOCATION' ? new Set() : new Set(elements.map((e) => e.elementTypeId)));
     setSheet('auto');
     setScale('auto');
@@ -133,7 +135,7 @@ export function PlantGeneratorPage() {
   const buildSpec = (draft: boolean): PlantSpec => ({
     kind, title: title.trim() || TITLES[kind], revision, revisionNotes: revisionNotes.trim() || null, issueDate,
     responsibleName: responsibleName ?? '', sheetSize: layout!.sheetSize, scaleDenominator: layout!.scaleDenominator,
-    zone: layout!.zone, hemisphere: layout!.hemisphere, epsg: layout!.epsg, basemap, center: layout!.center,
+    zone: layout!.zone, hemisphere: layout!.hemisphere, epsg: layout!.epsg, basemap, sideLabels, center: layout!.center,
     organizationName: me?.organization.name ?? '',
     enterprise: {
       name: enterprise!.name, code: enterprise!.code, street: enterprise!.street ?? null, number: enterprise!.number ?? null, district: enterprise!.district ?? null,
@@ -173,7 +175,7 @@ export function PlantGeneratorPage() {
         sheetSize: layout!.sheetSize, scaleDenominator: layout!.scaleDenominator, crsEpsg: layout!.epsg, versionSource: source,
         areaIds: chosenAreas.map((a) => a.id), vertexTableAreaIds: kind === 'DELIMITATION' ? tableIds.filter((t) => areaIds.has(t)) : [],
         elementIds: chosenElements.map((e) => e.id),
-        layout: { basemap, center: layout!.center, zone: layout!.zone, hemisphere: layout!.hemisphere },
+        layout: { basemap, sideLabels, center: layout!.center, zone: layout!.zone, hemisphere: layout!.hemisphere },
       });
       setProgress('Gerando o PDF da revisão emitida…');
       const spec = specFromRecord(record);
@@ -294,6 +296,13 @@ export function PlantGeneratorPage() {
                   data={[{ value: 'auto', label: `Automática${layout ? ` (1:${layout.scaleDenominator.toLocaleString('pt-BR')})` : ''}` }, ...STANDARD_SCALES.map((s) => ({ value: String(s), label: `1:${s.toLocaleString('pt-BR')}` }))]} />
               </Group>
               <SegmentedControl mt="sm" fullWidth size="xs" value={basemap} onChange={(v) => setBasemap(v as 'satellite' | 'streets')} data={[{ value: 'satellite', label: 'Fundo: satélite' }, { value: 'streets', label: 'Fundo: mapa' }]} />
+              <Select mt="sm" label="Cotas (medida de cada lado)" value={sideLabels} allowDeselect={false} onChange={(v) => setSideLabels((v ?? 'all') as SideLabels)}
+                description="Comprimento em metros ao longo de cada lado, do lado de fora da área"
+                data={[
+                  { value: 'all', label: 'Todas as áreas' },
+                  { value: 'table', label: 'Só áreas com quadro de vértices' },
+                  { value: 'none', label: 'Sem cotas' },
+                ]} />
               {layout && <Text fz="xs" c="dimmed" mt="xs">SIRGAS 2000 / UTM {layout.zone}{layout.hemisphere} (EPSG:{layout.epsg}) · folha e escala automáticas pela dimensão do projeto</Text>}
             </Card>
 

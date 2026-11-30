@@ -17,6 +17,7 @@ export function specFromRecord(p: PlantRecord): PlantSpec {
     hemisphere: p.layout.hemisphere,
     epsg: p.crsEpsg,
     basemap: p.layout.basemap,
+    sideLabels: p.layout.sideLabels ?? 'none',
     center: p.layout.center,
     organizationName: p.snapshot.organization.name,
     enterprise: p.snapshot.enterprise,
