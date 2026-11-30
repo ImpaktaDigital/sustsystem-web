@@ -178,7 +178,7 @@ export interface EnterpriseFeatureCollection {
 
 // ───────────── Áreas (Parte 3) ─────────────
 
-export type AreaSourceMethod = 'MANUAL_WEB' | 'VERTEX_LIST' | 'IMPORT_FILE' | 'GPS_VERTICES' | 'GPS_WALK' | 'MEASURED';
+export type AreaSourceMethod = 'MANUAL_WEB' | 'VERTEX_LIST' | 'IMPORT_FILE' | 'GPS_VERTICES' | 'GPS_WALK' | 'MEASURED' | 'AR_SCAN';
 
 export const SOURCE_METHOD_LABELS: Record<AreaSourceMethod, string> = {
   MANUAL_WEB: 'Desenho no mapa',
@@ -187,6 +187,7 @@ export const SOURCE_METHOD_LABELS: Record<AreaSourceMethod, string> = {
   GPS_VERTICES: 'Vértices por GPS',
   GPS_WALK: 'Percurso GPS',
   MEASURED: 'Medidas no local (trena/laser)',
+  AR_SCAN: 'Escaneamento pela câmera (RA)',
 };
 
 export interface PolygonGeometry {
