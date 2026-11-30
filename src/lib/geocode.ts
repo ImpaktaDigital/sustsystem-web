@@ -114,3 +114,47 @@ export async function geocodeAddress(a: AddressInput, signal?: AbortSignal): Pro
   }
   return null;
 }
+
+// ───────────── Ponto → endereço (geocodificação reversa) ─────────────
+
+const REVERSE_URL = 'https://nominatim.openstreetmap.org/reverse';
+
+export interface ReverseResult {
+  street: string;
+  number: string;
+  district: string;
+  city: string;
+  /** UF (sigla) */
+  state: string | null;
+  /** CEP só com dígitos (vazio se o serviço não informar) */
+  zipCode: string;
+  label: string;
+}
+
+interface NominatimReverse {
+  display_name?: string;
+  error?: string;
+  address?: Record<string, string | undefined>;
+}
+
+/** Endereço do ponto (logradouro, bairro, município, UF e CEP), ou null se o ponto não estiver no Brasil. */
+export async function reverseGeocode(latitude: number, longitude: number, signal?: AbortSignal): Promise<ReverseResult | null> {
+  const url = new URL(REVERSE_URL);
+  url.search = new URLSearchParams({ format: 'jsonv2', lat: String(latitude), lon: String(longitude), zoom: '18', addressdetails: '1', 'accept-language': 'pt-BR' }).toString();
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Nominatim respondeu ${res.status}`);
+  const data = (await res.json()) as NominatimReverse;
+  const a = data.address;
+  if (data.error || !a || a.country_code !== 'br') return null;
+  const uf = a['ISO3166-2-lvl4']?.replace(/^BR-/, '') ?? Object.entries(UF_NAMES).find(([, n]) => n === a.state)?.[0] ?? null;
+  const zip = onlyDigits(a.postcode ?? '');
+  return {
+    street: a.road ?? a.pedestrian ?? a.footway ?? '',
+    number: a.house_number ?? '',
+    district: a.suburb ?? a.neighbourhood ?? a.quarter ?? a.city_district ?? a.hamlet ?? '',
+    city: a.city ?? a.town ?? a.municipality ?? a.village ?? '',
+    state: uf && UF_NAMES[uf] ? uf : null,
+    zipCode: zip.length === 8 ? zip : '',
+    label: data.display_name ?? '',
+  };
+}

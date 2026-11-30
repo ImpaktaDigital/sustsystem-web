@@ -15,7 +15,7 @@ import { AddressFields } from '../../components/AddressFields';
 import { LoadingBlock, PageHeader } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { formatCar, maskCnae } from '../../lib/masks';
-import { addressKey, canGeocode, geocodeAddress, PRECISION_LABELS, PRECISION_ZOOM, type GeocodePrecision } from '../../lib/geocode';
+import { addressKey, canGeocode, geocodeAddress, PRECISION_LABELS, PRECISION_ZOOM, reverseGeocode, type GeocodePrecision } from '../../lib/geocode';
 import { formatDocument, onlyDigits, utmZoneFor } from '../../lib/shared';
 import { MapView } from '../../map/MapView';
 
@@ -117,7 +117,7 @@ function LocationHint({ source, geo, hasPoint }: {
   return (
     <Text fz="sm" c="dimmed" mb="sm">
       {source === 'manual' && hasPoint
-        ? 'Ponto ajustado manualmente; ele não muda ao editar o endereço. Use "Posicionar pelo endereço" para reposicionar.'
+        ? 'Ponto definido no mapa: o endereço acima é atualizado a partir dele. Ao editar o endereço, o ponto volta a acompanhá-lo.'
         : 'Preencha o endereço, use sua localização ou clique no mapa. O marcador pode ser arrastado para ajustar o ponto.'}
     </Text>
   );
@@ -178,7 +178,7 @@ export function EnterpriseFormPage() {
     enabled: can('users.read'),
   });
 
-  const { register, control, handleSubmit, reset, setValue, watch, formState } = useForm<FormValues>({
+  const { register, control, handleSubmit, reset, setValue, getValues, watch, formState } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { ...empty, clientId: params.get('clientId') ?? '' },
   });
@@ -196,6 +196,11 @@ export function EnterpriseFormPage() {
   const [focus, setFocus] = useState<{ latitude: number; longitude: number; zoom: number; key: number } | null>(null);
   const lastGeocoded = useRef<string | null>(null);
   const geocodeRun = useRef(0);
+  /** Ponto → endereço: estado da busca reversa e último ponto já convertido (evita laço endereço ↔ ponto). */
+  const [rev, setRev] = useState<'idle' | 'loading' | 'found' | 'not_found' | 'error'>('idle');
+  const lastReversed = useRef<string | null>(null);
+  const reverseRun = useRef(0);
+  const [debouncedPoint] = useDebouncedValue(lat != null && lng != null ? `${lat},${lng}` : null, 700);
 
   const selectedClient = useQuery({
     queryKey: ['client', clientId],
@@ -218,6 +223,7 @@ export function EnterpriseFormPage() {
     // Ponto já gravado é tratado como definido manualmente; o endereço carregado não dispara nova busca.
     if (e.latitude != null) setSource('manual');
     lastGeocoded.current = addressKey(e);
+    lastReversed.current = e.latitude != null ? `${e.latitude},${e.longitude}` : null;
   }, [existing.data, reset]);
 
   const save = useMutation({
@@ -234,14 +240,16 @@ export function EnterpriseFormPage() {
   });
 
   const setPoint = ({ latitude, longitude }: { latitude: number; longitude: number }, from: 'address' | 'manual' = 'manual') => {
+    // Ponto vindo do endereço não deve reescrever o endereço
+    if (from === 'address') lastReversed.current = `${round7(latitude)},${round7(longitude)}`;
     setValue('latitude', round7(latitude), { shouldDirty: true, shouldValidate: true });
     setValue('longitude', round7(longitude), { shouldDirty: true, shouldValidate: true });
     setSource(from);
     if (from === 'manual') setGeo({ status: 'idle' });
   };
 
-  /** Localiza o endereço no mapa. `force` ignora ajuste manual anterior (botão "Posicionar pelo endereço"). */
-  const locateAddress = async (force = false) => {
+  /** Localiza o endereço no mapa e posiciona o ponto. */
+  const locateAddress = async () => {
     if (!canGeocode(address)) return;
     const run = ++geocodeRun.current;
     lastGeocoded.current = addressKey(address);
@@ -250,7 +258,6 @@ export function EnterpriseFormPage() {
       const result = await geocodeAddress(address);
       if (run !== geocodeRun.current) return; // endereço mudou durante a busca
       if (!result) return setGeo({ status: 'not_found' });
-      if (!force && source === 'manual') return setGeo({ status: 'idle' });
       setPoint(result, 'address');
       setGeo({ status: 'found', precision: result.precision });
       setFocus({ latitude: result.latitude, longitude: result.longitude, zoom: PRECISION_ZOOM[result.precision], key: run });
@@ -259,13 +266,52 @@ export function EnterpriseFormPage() {
     }
   };
 
-  // Endereço alterado → atualiza o ponto, a menos que ele tenha sido ajustado manualmente
+  // Endereço alterado pelo usuário → reposiciona o ponto
   useEffect(() => {
-    if (source === 'manual' || !canGeocode(debouncedAddress)) return;
+    if (!canGeocode(debouncedAddress)) return;
     if (addressKey(debouncedAddress) === lastGeocoded.current) return;
+    setRev('idle');
     void locateAddress();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedAddress, source]);
+  }, [debouncedAddress]);
+
+  // Ponto definido no mapa (clique, arraste, GPS ou coordenadas digitadas) → preenche o endereço
+  useEffect(() => {
+    if (!debouncedPoint || debouncedPoint === lastReversed.current) return;
+    lastReversed.current = debouncedPoint;
+    const [plat, plng] = debouncedPoint.split(',').map(Number);
+    const run = ++reverseRun.current;
+    const current = () => ({
+      zipCode: getValues('zipCode'), street: getValues('street'), number: getValues('number'),
+      district: getValues('district'), city: getValues('city'), state: getValues('state'),
+    });
+    const startKey = addressKey(current());
+    setRev('loading');
+    reverseGeocode(plat, plng)
+      .then((r) => {
+        if (run !== reverseRun.current) return;
+        // o usuário mexeu no endereço durante a busca: prevalece o que ele digitou
+        if (addressKey(current()) !== startKey) return setRev('idle');
+        if (!r || (!r.city && !r.street)) return setRev('not_found');
+        const before = current();
+        const sameStreet = !!r.street && r.street.toLowerCase() === (before.street ?? '').trim().toLowerCase();
+        const next = {
+          street: r.street,
+          number: r.number || (sameStreet ? before.number ?? '' : ''),
+          district: r.district,
+          city: r.city,
+          state: r.state,
+          zipCode: r.zipCode || (sameStreet ? onlyDigits(before.zipCode ?? '') : ''),
+        };
+        geocodeRun.current++; // cancela uma busca endereço → ponto em andamento
+        lastGeocoded.current = addressKey(next);
+        (Object.keys(next) as Array<keyof typeof next>).forEach((k) => setValue(k, next[k] as never, { shouldDirty: true }));
+        setGeo({ status: 'idle' });
+        setRev('found');
+      })
+      .catch(() => { if (run === reverseRun.current) setRev('error'); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedPoint]);
 
   /** Copia os CNAEs do cliente que ainda não estão na lista (a descrição vem do IBGE). */
   const copyClientActivities = () => {
@@ -395,7 +441,11 @@ export function EnterpriseFormPage() {
 
           <Card withBorder padding="lg">
             <Title order={4} mb={4}>Endereço</Title>
-            <Text fz="sm" c="dimmed" mb="md">Ao preencher o endereço, o ponto é posicionado automaticamente no mapa abaixo.</Text>
+            <Text fz="sm" c="dimmed" mb="md">Endereço e localização andam juntos: ao preencher o endereço, o ponto é posicionado no mapa; ao marcar o ponto no mapa, o endereço é preenchido.</Text>
+            {rev === 'loading' && <Group gap={6} mb="sm"><Loader size={14} /><Text fz="sm" c="dimmed">Buscando o endereço do ponto marcado no mapa…</Text></Group>}
+            {rev === 'found' && <Alert variant="light" color="slateBlue" mb="sm" p="xs">Endereço preenchido a partir do ponto no mapa. Confira o número e o complemento.</Alert>}
+            {rev === 'not_found' && <Alert variant="light" color="yellow" mb="sm" p="xs">Não foi encontrado endereço para o ponto marcado. Preencha o endereço manualmente.</Alert>}
+            {rev === 'error' && <Alert variant="light" color="yellow" mb="sm" p="xs">Não foi possível consultar o endereço do ponto agora. Preencha manualmente.</Alert>}
             <AddressFields control={control} setValue={setValue} />
           </Card>
 
@@ -409,7 +459,7 @@ export function EnterpriseFormPage() {
                   leftSection={<IconMapPinSearch size={14} />}
                   disabled={!canGeocode(address)}
                   loading={geo.status === 'loading'}
-                  onClick={() => void locateAddress(true)}
+                  onClick={() => void locateAddress()}
                 >
                   Posicionar pelo endereço
                 </Button>

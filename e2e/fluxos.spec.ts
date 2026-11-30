@@ -114,7 +114,14 @@ test('gestor cadastra cliente, contato e empreendimento', async ({ page }) => {
   await page.getByLabel('Latitude').fill('-22.9056');
   await page.getByLabel('Longitude').fill('-47.0608');
   await page.locator('.map-container canvas').first().click({ position: { x: 400, y: 150 } });
-  await expect(page.getByText(/Ponto ajustado manualmente/)).toBeVisible();
+  await expect(page.getByText(/Ponto definido no mapa/)).toBeVisible();
+  // Ponto no mapa → endereço preenchido automaticamente (sem mover o ponto de volta)
+  await expect(page.getByText(/Endereço preenchido a partir do ponto no mapa/)).toBeVisible({ timeout: 15000 });
+  await expect(page.getByLabel('Município')).toHaveValue('Campinas');
+  const pickedLat = await page.getByLabel('Latitude').inputValue();
+  await page.waitForTimeout(2500);
+  await expect(page.getByLabel('Latitude')).toHaveValue(pickedLat);
+  await shot(page, '05b-empreendimento-endereco-pelo-mapa');
   // Atividades copiadas do cliente, com descrição do IBGE
   await page.getByRole('button', { name: 'Copiar CNAEs do cliente' }).click();
   await expect(page.getByRole('textbox', { name: 'Descrição da atividade' })).toHaveCount(2);
