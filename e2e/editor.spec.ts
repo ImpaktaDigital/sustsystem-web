@@ -49,8 +49,18 @@ test('engenheira desenha, edita, valida, cola coordenadas, importa e exporta ár
     await page.waitForTimeout(250);
   }
   await expect(page.locator('.vx')).toHaveCount(4);
+  // Medidas no mapa durante o desenho: cada lado marcado e o trecho até o cursor
+  await expect(page.locator('.mx-edge')).toHaveCount(3);
+  await page.mouse.move(cx - 40, cy - 20);
+  await expect(page.locator('.mx-rubber')).toHaveText(/^\d+,\d{2} (m|km)$/);
   await page.locator('.vx', { hasText: /^1$/ }).click(); // fecha no vértice 1
   await expect(page.locator('.vx-mid')).toHaveCount(4); // modo de edição com pontos médios
+  await expect(page.locator('.mx-edge')).toHaveCount(4); // inclui o lado de fechamento
+  await expect(page.locator('.mx-area')).toContainText('perímetro');
+  await page.getByLabel('Medidas no mapa').uncheck();
+  await expect(page.locator('.mx-edge')).toHaveCount(0);
+  await page.getByLabel('Medidas no mapa').check();
+  await expect(page.locator('.mx-edge')).toHaveCount(4);
   await page.getByRole('textbox', { name: 'Tipo de área' }).click();
   await page.getByRole('option', { name: /APP/ }).click();
   await page.getByLabel('Nome da área').fill(`APP desenhada ${unique}`);

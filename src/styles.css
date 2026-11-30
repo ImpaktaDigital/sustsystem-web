@@ -54,6 +54,42 @@ body {
   cursor: copy;
 }
 .vx-mid:hover { background: #f97316; }
+/* Medidas no mapa: lado, área e trecho em desenho */
+.mx-edge, .mx-area, .mx-rubber { pointer-events: none; white-space: nowrap; user-select: none; }
+.mx-edge {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #fff;
+  font: 700 10.5px/15px system-ui, sans-serif;
+}
+.mx-area {
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.93);
+  border: 1.5px solid #f97316;
+  color: #111;
+  font: 800 11.5px/16px system-ui, sans-serif;
+  text-align: center;
+}
+.mx-area small { display: block; font-weight: 600; font-size: 10px; color: #555; }
+.mx-rubber {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #f97316;
+  color: #fff;
+  font: 700 10.5px/15px system-ui, sans-serif;
+}
+.map-measures-toggle {
+  position: absolute;
+  top: 46px;
+  left: 10px;
+  z-index: 2;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
 .area-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; border: 1px solid rgba(0, 0, 0, 0.25); }
 
 /* ── Editor: elementos pontuais ── */

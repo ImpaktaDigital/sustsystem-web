@@ -31,6 +31,32 @@ export function segment(a: LngLat, b: LngLat) {
   return { distanceM: r.s12 ?? 0, azimuth: (((r.azi1 ?? 0) % 360) + 360) % 360 };
 }
 
+export interface Edge {
+  from: number;
+  to: number;
+  lengthM: number;
+  /** Ponto médio geodésico (rótulo no mapa). */
+  mid: LngLat;
+}
+
+/** Lados de uma linha ou polígono; com `closed`, inclui o lado de fechamento (último → primeiro). */
+export function edgesOf(points: LngLat[], closed: boolean): Edge[] {
+  const n = points.length;
+  if (n < 2) return [];
+  const count = closed && n >= 3 ? n : n - 1;
+  const out: Edge[] = [];
+  for (let i = 0; i < count; i++) {
+    const j = (i + 1) % n;
+    const [lng1, lat1] = points[i];
+    const [lng2, lat2] = points[j];
+    const inv = geod.Inverse(lat1, lng1, lat2, lng2);
+    const s12 = inv.s12 ?? 0;
+    const d = geod.Direct(lat1, lng1, inv.azi1 ?? 0, s12 / 2);
+    out.push({ from: i, to: j, lengthM: s12, mid: [d.lon2 ?? lng1, d.lat2 ?? lat1] });
+  }
+  return out;
+}
+
 const nf = (n: number, digits: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 export const formatM2 = (m2: number) => `${nf(m2, 2)} m²`;

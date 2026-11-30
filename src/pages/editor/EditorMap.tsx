@@ -1,8 +1,8 @@
-import { SegmentedControl } from '@mantine/core';
+import { Checkbox, SegmentedControl } from '@mantine/core';
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type Marker } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
 import type { Area, PolygonGeometry } from '../../api/types';
-import type { LngLat } from '../../lib/geodesy';
+import { centroid, edgesOf, formatHa, formatM2, formatMeters, polygonMetrics, segment, type LngLat } from '../../lib/geodesy';
 import { BASEMAPS, BRAZIL_CENTER, buildStyle } from '../../map/basemaps';
 import { symbolSvg, type SymbolShape } from '../../lib/symbols';
 
@@ -56,6 +56,11 @@ interface Props {
 const DRAFT_COLOR = '#f97316';
 /** Acima disso os vértices viram uma camada simples (sem marcadores arrastáveis), por desempenho. */
 const MAX_HTML_VERTICES = 400;
+/** Acima disso os rótulos de lado poluiriam o mapa (ex.: KML com milhares de vértices): fica só a área. */
+const MAX_EDGE_LABELS = 150;
+const MEASURES_KEY = 'editor.showMeasures';
+
+interface MeasureLayer { markers: Marker[]; rubber: Marker | null; show: boolean }
 
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
 const closeRing = (r: LngLat[]) => [...r, r[0]];
@@ -70,6 +75,11 @@ export function EditorMap(props: Props) {
   const [basemap, setBasemap] = useState('satellite');
   const markers = useRef<Marker[]>([]);
   const cursorRef = useRef<LngLat | null>(null);
+  const [showMeasures, setShowMeasures] = useState(() => {
+    try { return localStorage.getItem(MEASURES_KEY) !== '0'; } catch { return true; }
+  });
+  const measures = useRef<MeasureLayer>({ markers: [], rubber: null, show: showMeasures });
+  measures.current.show = showMeasures;
 
   // ── Inicialização ──
   useEffect(() => {
@@ -134,7 +144,7 @@ export function EditorMap(props: Props) {
       frame = requestAnimationFrame(() => {
         const p = latest.current;
         p.onCursor(cursorRef.current);
-        updateRubber(m, p, cursorRef.current);
+        updateRubber(m, p, cursorRef.current, measures.current);
         if (p.mode === 'view') {
           const over = m.getLayer('areas-fill') && m.queryRenderedFeatures(e.point, { layers: ['areas-fill'] }).length > 0;
           m.getCanvas().style.cursor = over ? 'pointer' : '';
@@ -144,12 +154,14 @@ export function EditorMap(props: Props) {
     m.getCanvas().addEventListener('mouseleave', () => {
       cursorRef.current = null;
       latest.current.onCursor(null);
-      updateRubber(m, latest.current, null);
+      updateRubber(m, latest.current, null, measures.current);
     });
 
     map.current = m;
     return () => {
       markers.current.forEach((mk) => mk.remove());
+      measures.current.markers.forEach((mk) => mk.remove());
+      measures.current.rubber?.remove();
       m.remove();
       map.current = null;
     };
@@ -195,8 +207,17 @@ export function EditorMap(props: Props) {
     const m = map.current;
     if (!m || !ready) return;
     setDraft(m, props.mode === 'view' ? [] : props.ring, props.holes, props.closed);
-    updateRubber(m, props, cursorRef.current);
+    updateRubber(m, props, cursorRef.current, measures.current);
   }, [props.ring, props.holes, props.closed, props.mode, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Medidas no mapa: cada lado e a área do polígono em edição ou selecionado ──
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    try { localStorage.setItem(MEASURES_KEY, showMeasures ? '1' : '0'); } catch { /* sem armazenamento */ }
+    drawMeasures(m, measures.current, props.showVertices ? props.ring : [], props.closed, props.mode === 'edit');
+    updateRubber(m, props, cursorRef.current, measures.current);
+  }, [props.ring, props.closed, props.mode, props.showVertices, showMeasures, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Medição ──
   useEffect(() => {
@@ -254,6 +275,7 @@ export function EditorMap(props: Props) {
         const ll = mk.getLngLat();
         const preview = latest.current.ring.map((c, j) => (j === i ? ([ll.lng, ll.lat] as LngLat) : c));
         setDraft(m, preview, latest.current.holes, latest.current.closed);
+        drawMeasures(m, measures.current, preview, latest.current.closed, latest.current.mode === 'edit');
       });
       mk.on('dragend', () => {
         const ll = mk.getLngLat();
@@ -339,6 +361,7 @@ export function EditorMap(props: Props) {
         data={BASEMAPS.map((b) => ({ value: b.id, label: b.label }))}
         aria-label="Mapa base"
       />
+      <Checkbox className="map-measures-toggle" size="xs" label="Medidas no mapa" checked={showMeasures} onChange={(e) => setShowMeasures(e.currentTarget.checked)} />
     </div>
   );
 }
@@ -355,11 +378,58 @@ function setDraft(m: MlMap, ring: LngLat[], holes: LngLat[][], closed: boolean) 
   source.setData(fc(feature ? [feature] : []));
 }
 
-/** Linha elástica do último vértice até o cursor (e de volta ao primeiro) durante o desenho. */
-function updateRubber(m: MlMap, p: Props, cursor: LngLat | null) {
+function label(className: string, html: string) {
+  const el = document.createElement('div');
+  el.className = className;
+  el.innerHTML = html;
+  return el;
+}
+
+/**
+ * Rótulos de medida: comprimento de cada lado no ponto médio e área no centro. Reaproveita os marcadores quando a
+ * quantidade não muda (arrastar vértice atualiza a cada movimento sem recriar o DOM).
+ */
+function drawMeasures(m: MlMap, layer: MeasureLayer, ring: LngLat[], closed: boolean, editMode: boolean) {
+  const isClosed = closed && ring.length >= 3;
+  const items: Array<{ at: LngLat; cls: string; html: string }> = [];
+  if (layer.show && ring.length >= 2) {
+    const edges = edgesOf(ring, isClosed);
+    if (edges.length <= MAX_EDGE_LABELS) edges.forEach((e) => items.push({ at: e.mid, cls: 'mx-edge', html: formatMeters(e.lengthM) }));
+    if (isClosed) {
+      const { areaM2, perimeterM } = polygonMetrics(ring);
+      items.push({ at: centroid(ring)!, cls: 'mx-area', html: `${areaM2 >= 10_000 ? formatHa(areaM2) : formatM2(areaM2)}<small>perímetro ${formatMeters(perimeterM)}</small>` });
+    }
+  }
+  if (layer.markers.length !== items.length) {
+    layer.markers.forEach((mk) => mk.remove());
+    // No modo de ajuste o ponto médio tem a alça de inserir vértice: o rótulo do lado fica logo abaixo dela.
+    layer.markers = items.map((it) => new maplibregl.Marker({ element: label(it.cls, it.html), offset: it.cls === 'mx-edge' && editMode ? [0, 15] : [0, 0] }).setLngLat(it.at).addTo(m));
+    return;
+  }
+  items.forEach((it, i) => {
+    const mk = layer.markers[i];
+    mk.setLngLat(it.at);
+    mk.setOffset(it.cls === 'mx-edge' && editMode ? [0, 15] : [0, 0]);
+    const el = mk.getElement();
+    if (el.innerHTML !== it.html) el.innerHTML = it.html;
+  });
+}
+
+/** Linha elástica do último vértice até o cursor (e de volta ao primeiro) durante o desenho, com a medida do trecho. */
+function updateRubber(m: MlMap, p: Props, cursor: LngLat | null, layer: MeasureLayer) {
   const source = m.getSource('rubber') as GeoJSONSource | undefined;
   if (!source) return;
-  if (p.mode !== 'draw' || p.closed || !cursor || !p.ring.length) return source.setData(fc([]));
+  const active = p.mode === 'draw' && !p.closed && !!cursor && p.ring.length > 0;
+  if (active && layer.show) {
+    const last = p.ring[p.ring.length - 1];
+    const text = formatMeters(segment(last, cursor).distanceM);
+    if (!layer.rubber) layer.rubber = new maplibregl.Marker({ element: label('mx-rubber', text), anchor: 'bottom-left', offset: [12, -6] }).setLngLat(cursor).addTo(m);
+    else { layer.rubber.setLngLat(cursor); layer.rubber.getElement().textContent = text; }
+  } else if (layer.rubber) {
+    layer.rubber.remove();
+    layer.rubber = null;
+  }
+  if (!active || !cursor) return source.setData(fc([]));
   const coords = p.ring.length >= 2 ? [p.ring[p.ring.length - 1], cursor, p.ring[0]] : [p.ring[0], cursor];
   source.setData(fc([{ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} }]));
 }
