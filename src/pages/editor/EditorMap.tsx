@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Area, PolygonGeometry } from '../../api/types';
 import { centroid, edgesOf, formatHa, formatM2, formatMeters, polygonMetrics, segment, type LngLat } from '../../lib/geodesy';
 import { BASEMAPS, BRAZIL_CENTER, buildStyle } from '../../map/basemaps';
+import { autoBasemap } from '../../plants/layout';
 import { symbolSvg, type SymbolShape } from '../../lib/symbols';
 
 export type EditorMode = 'view' | 'draw' | 'edit' | 'measure' | 'place';
@@ -72,7 +73,12 @@ export function EditorMap(props: Props) {
   const latest = useRef(props);
   latest.current = props;
   const [ready, setReady] = useState(false);
-  const [basemap, setBasemap] = useState('satellite');
+  // Fundo inicial pela regra das plantas: até 999 m de extensão → mapa; a partir de 1 km → satélite
+  const [basemap, setBasemap] = useState<string>(() => autoBasemap([
+    ...props.areas.flatMap((a) => a.currentVersion.geometry.coordinates[0].map(([x, y]) => [x, y] as LngLat)),
+    ...props.elements.map((e) => e.position),
+    ...(props.center ? [props.center] : []),
+  ]));
   const markers = useRef<Marker[]>([]);
   const cursorRef = useRef<LngLat | null>(null);
   const [showMeasures, setShowMeasures] = useState(() => {
@@ -86,7 +92,7 @@ export function EditorMap(props: Props) {
     if (!container.current) return;
     const m = new maplibregl.Map({
       container: container.current,
-      style: buildStyle('satellite'),
+      style: buildStyle(basemap),
       center: props.center ?? BRAZIL_CENTER,
       zoom: props.center ? 16 : 3.4,
       attributionControl: { compact: true },

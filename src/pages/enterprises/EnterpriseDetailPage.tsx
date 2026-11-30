@@ -15,6 +15,7 @@ import { formatArea, formatCar, formatDateTime, maskCnae } from '../../lib/masks
 import { formatDocument } from '../../lib/shared';
 import { NotFoundPage } from '../NotFoundPage';
 import { AreasCard } from './AreasCard';
+import { PhotosPanel } from './PhotosPanel';
 import { PlantsPanel } from '../plants/PlantsPanel';
 
 /** Equipe atribuída ao empreendimento (define o acesso de técnicos de campo). */
@@ -128,6 +129,7 @@ export function EnterpriseDetailPage() {
         <Tabs.List mb="md">
           <Tabs.Tab value="dados">Dados</Tabs.Tab>
           <Tabs.Tab value="plantas">Plantas</Tabs.Tab>
+          <Tabs.Tab value="fotos">Fotos</Tabs.Tab>
           <Tabs.Tab value="equipe">Equipe ({e.assignments?.length ?? 0})</Tabs.Tab>
           {can('audit.read') && <Tabs.Tab value="historico">Histórico</Tabs.Tab>}
         </Tabs.List>
@@ -195,6 +197,7 @@ export function EnterpriseDetailPage() {
         </Tabs.Panel>
 
         <Tabs.Panel value="plantas"><PlantsPanel enterpriseId={e.id} /></Tabs.Panel>
+        <Tabs.Panel value="fotos"><PhotosPanel enterpriseId={e.id} /></Tabs.Panel>
         <Tabs.Panel value="equipe"><TeamPanel enterprise={e} /></Tabs.Panel>
 
         {can('audit.read') && (

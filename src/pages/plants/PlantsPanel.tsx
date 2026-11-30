@@ -1,6 +1,6 @@
 import { Badge, Button, Card, Group, Menu, Table, Text } from '@mantine/core';
 import { IconDownload, IconFileTypePdf, IconPlus } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
@@ -10,6 +10,7 @@ import { EmptyState, LoadingBlock } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { formatDateTime } from '../../lib/masks';
 import { buildPlantPdf } from '../../plants/buildPlantPdf';
+import { archivePlantPdf, downloadFromUrl } from '../../plants/archive';
 import { plantFileName, savePdf, specFromRecord } from '../../plants/spec';
 
 const rev = (r: number) => `R${String(r).padStart(2, '0')}`;
@@ -18,15 +19,32 @@ const date = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 /** Revisões de planta emitidas para o empreendimento (US58–US66), com novo download do PDF. */
 export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
   const { can } = useAuth();
+  const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const { data, isLoading } = useQuery({ queryKey: ['plants', enterpriseId], queryFn: () => api.get<PlantSummary[]>(`/enterprises/${enterpriseId}/plants`) });
 
+  /** Baixa o PDF arquivado; revisões antigas, sem arquivo, são geradas de novo e arquivadas (quem pode emitir). */
   const downloadPdf = async (p: PlantSummary) => {
+    if (p.fileUrl) {
+      downloadFromUrl(p.fileUrl);
+      // o link é temporário: renova a lista para os próximos downloads
+      queryClient.invalidateQueries({ queryKey: ['plants', enterpriseId] });
+      return;
+    }
     setBusy(p.id);
     try {
       const record = await api.get<PlantRecord>(`/plants/${p.id}`);
       const spec = specFromRecord(record);
-      savePdf(await buildPlantPdf(spec), plantFileName(spec));
+      const bytes = await buildPlantPdf(spec);
+      savePdf(bytes, plantFileName(spec));
+      if (can('plants.issue')) {
+        try {
+          await archivePlantPdf(p.id, bytes);
+          queryClient.invalidateQueries({ queryKey: ['plants', enterpriseId] });
+        } catch {
+          // segue sem arquivar; nova tentativa no próximo download
+        }
+      }
       notifySuccess(`${p.title} ${rev(p.revision)} gerada`);
     } catch (e) {
       notifyError(e, (e as Error).message);
@@ -39,7 +57,7 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
       <Group justify="space-between" p="md">
         <div>
           <Text fw={600}>Plantas emitidas</Text>
-          <Text fz="xs" c="dimmed">Cada revisão guarda as versões de área, os elementos e o carimbo usados; o PDF é gerado novamente de forma idêntica.</Text>
+          <Text fz="xs" c="dimmed">O PDF de cada revisão fica arquivado exatamente como foi emitido, junto com as versões de área, os elementos e o carimbo usados.</Text>
         </div>
         {can('plants.issue') && (
           <Menu position="bottom-end" withinPortal>
@@ -74,6 +92,9 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
                   <Table.Td><Text fz="xs">{formatDateTime(p.createdAt)}</Text><Text fz="xs" c="dimmed">{p.issuedBy?.name}</Text></Table.Td>
                   <Table.Td>
                     <Button size="xs" variant="light" leftSection={<IconDownload size={14} />} loading={busy === p.id} onClick={() => downloadPdf(p)}>Baixar PDF</Button>
+                    <Text fz={10} c="dimmed" mt={2} title={p.fileUploadedAt ? `Arquivado em ${formatDateTime(p.fileUploadedAt)}` : 'Revisão sem PDF arquivado: o arquivo é gerado novamente a partir do registro'}>
+                      {p.fileUploadedAt ? `Arquivado · ${((p.fileSize ?? 0) / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB` : 'PDF não arquivado'}
+                    </Text>
                   </Table.Td>
                 </Table.Tr>
               ))}

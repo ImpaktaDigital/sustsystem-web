@@ -15,6 +15,7 @@ import { epsgOf, suggestedUtm } from '../../lib/crs';
 import { centroid, formatHa, formatMeters, type LngLat } from '../../lib/geodesy';
 import { buildPlantPdf, type PlantSpec } from '../../plants/buildPlantPdf';
 import { autoBasemap, autoLayout, fittingScale, maxExtentMeters, SHEET_SIZES, STANDARD_SCALES, type SheetSize } from '../../plants/layout';
+import { archivePlantPdf } from '../../plants/archive';
 import { plantFileName, savePdf, specFromRecord } from '../../plants/spec';
 import { SymbolIcon } from '../editor/ElementPanel';
 
@@ -181,14 +182,23 @@ export function PlantGeneratorPage() {
       });
       setProgress('Gerando o PDF da revisão emitida…');
       const spec = specFromRecord(record);
-      savePdf(await buildPlantPdf(spec, setProgress), plantFileName(spec));
-      return record;
+      const bytes = await buildPlantPdf(spec, setProgress);
+      savePdf(bytes, plantFileName(spec));
+      setProgress('Arquivando o PDF…');
+      let archived = true;
+      try {
+        await archivePlantPdf(record.id, bytes);
+      } catch {
+        archived = false;
+      }
+      return { record, archived };
     },
-    onSuccess: (r) => {
+    onSuccess: ({ record: r, archived }) => {
       setProgress(null);
       queryClient.invalidateQueries({ queryKey: ['plants', id] });
       queryClient.invalidateQueries({ queryKey: ['audit'] });
       notifySuccess(`${r.title} ${rev(r.revision)} emitida`);
+      if (!archived) notifyError(null, 'A planta foi emitida, mas o PDF não foi arquivado. Use "Baixar PDF" na lista para arquivá-lo.');
       navigate(`/empreendimentos/${id}?aba=plantas`);
     },
     onError: (e) => { setProgress(null); notifyError(e, (e as Error).message); },

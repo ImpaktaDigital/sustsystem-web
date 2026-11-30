@@ -89,6 +89,13 @@ test('gestor faz a triagem: cadastra cliente/empreendimento do pré-cadastro e a
   await expect(page.getByRole('button', { name: 'Área Perímetro do sítio' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Elemento Poço 01' })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/41-levantamento-no-editor.png` });
+
+  // As fotos do levantamento aprovado ficam no empreendimento
+  await page.getByRole('link', { name: 'Voltar ao empreendimento' }).click();
+  await page.getByRole('tab', { name: 'Fotos' }).click();
+  await expect(page.getByText('Poço 01')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Poço 01' })).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/42-empreendimento-fotos.png` });
 });
 
 test('gestor exclui um levantamento em triagem', async ({ page, request }) => {

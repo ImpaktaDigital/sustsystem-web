@@ -36,12 +36,23 @@ test('engenheira posiciona elemento, gera prévia e emite planta de delimitaçã
   // ── Elemento pontual no editor ──
   await page.getByRole('link', { name: 'Abrir editor geográfico' }).click();
   await expect(page.locator('[data-testid=editor-map] canvas')).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Mapa' })).toBeChecked(); // editor também segue a regra (< 1 km → mapa)
   await page.waitForTimeout(1500);
   await expect(page.locator('.el-marker').first()).toBeVisible(); // elementos do seed
   await page.getByRole('button', { name: 'Elemento', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Extintor PQS' }).click();
   const box = (await page.locator('[data-testid=editor-map] canvas').boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2 + 40, box.y + box.height / 2 + 30);
+  // Clica num ponto livre (execuções anteriores deixam marcadores no banco local; clicar num deles o seleciona)
+  for (const [dx, dy] of [[40, 30], [-160, -120], [180, -150], [-200, 160], [220, 140]]) {
+    await page.mouse.click(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy);
+    await page.waitForTimeout(800);
+    if (await page.getByText('Novo elemento').isVisible()) break;
+    // caiu num marcador existente: volta ao modo de posicionar
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Elemento', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Extintor PQS', exact: true }).click();
+    await expect(page.getByText('Clique no mapa para posicionar o elemento')).toBeVisible();
+  }
   await expect(page.getByText('Novo elemento')).toBeVisible();
   await expect(page.getByLabel('Rótulo')).toHaveValue(/^PQS-\d{2}$/);
   await page.getByLabel('Rótulo').fill(`E-${unique}`);
@@ -76,9 +87,11 @@ test('engenheira posiciona elemento, gera prévia e emite planta de delimitaçã
   if (SHOTS) await pdf.saveAs(`${SHOTS}/planta-emitida.pdf`);
   await expect(page.getByText(new RegExp(`Planta de delimitação ${revision} emitida`))).toBeVisible();
   await expect(page.getByRole('cell', { name: revision }).first()).toBeVisible();
+  // O PDF emitido fica arquivado no storage
+  await expect(page.getByRole('row', { name: new RegExp(revision) }).first().getByText(/^Arquivado · /)).toBeVisible();
   await shot(page, '32-plantas-lista');
 
-  // Novo download da revisão emitida (gerado a partir do registro)
+  // Novo download da revisão emitida (o arquivo arquivado, com o mesmo nome)
   const [again] = await Promise.all([
     page.waitForEvent('download', { timeout: 120_000 }),
     page.getByRole('row', { name: new RegExp(revision) }).first().getByRole('button', { name: 'Baixar PDF' }).click(),

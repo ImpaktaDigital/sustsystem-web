@@ -282,6 +282,11 @@ export interface PlantSummary {
   crsEpsg: number;
   createdAt: string;
   issuedBy: { id: string; name: string } | null;
+  /** PDF emitido arquivado no storage (revisões antigas podem não ter). */
+  fileSize: number | null;
+  fileUploadedAt: string | null;
+  /** Link temporário de download do PDF arquivado. */
+  fileUrl: string | null;
 }
 
 export interface PlantSnapshotArea {
@@ -407,6 +412,13 @@ export interface SurveyPhoto {
   caption: string | null;
   uploadedAt: string | null;
   url: string | null;
+}
+
+/** Foto de levantamento aprovado, exibida no empreendimento. */
+export interface EnterprisePhoto extends SurveyPhoto {
+  url: string;
+  survey: { id: string; title: string; startedAt: string; collectedBy: { id: string; name: string } | null };
+  feature: { id: string; name: string; kind: 'AREA' | 'ELEMENT' } | null;
 }
 
 export interface SurveyDetail extends Omit<SurveySummary, '_count' | 'enterprise'> {
