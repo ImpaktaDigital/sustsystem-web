@@ -1,6 +1,8 @@
 import { SegmentedControl } from '@mantine/core';
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type Marker } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
+import type { LngLat } from '../lib/geodesy';
+import { autoBasemap } from '../plants/layout';
 import { BASEMAPS, BRAZIL_CENTER, buildStyle } from './basemaps';
 
 export interface MapPoint {
@@ -18,6 +20,7 @@ interface Props {
   /** Ponto editável (ex.: localização do empreendimento). */
   selected?: { longitude: number; latitude: number } | null;
   onPick?: (lngLat: { longitude: number; latitude: number }) => void;
+  /** Mapa base inicial; 'auto' aplica a regra das plantas: até 999 m de extensão → mapa, a partir de 1 km → satélite. */
   initialBasemap?: string;
   onPointClick?: (point: MapPoint) => void;
   /** Centraliza o mapa num ponto/zoom sempre que `key` mudar (ex.: ponto obtido pelo endereço). */
@@ -36,7 +39,15 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
   const selectedMarker = useRef<Marker | null>(null);
   const pickRef = useRef(onPick);
   const pointClickRef = useRef(onPointClick);
-  const [basemap, setBasemap] = useState(initialBasemap);
+  const [basemap, setBasemap] = useState(() => {
+    if (initialBasemap !== 'auto') return initialBasemap;
+    const pts: LngLat[] = [
+      ...(polygons ?? []).flatMap((p) => p.geometry.coordinates[0].map(([x, y]) => [x, y] as LngLat)),
+      ...points.map((p) => [p.longitude, p.latitude] as LngLat),
+      ...(selected ? [[selected.longitude, selected.latitude] as LngLat] : []),
+    ];
+    return autoBasemap(pts);
+  });
   const fitted = useRef(false);
 
   pickRef.current = onPick;
@@ -46,7 +57,7 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
     if (!container.current) return;
     const m = new maplibregl.Map({
       container: container.current,
-      style: buildStyle(initialBasemap),
+      style: buildStyle(basemap),
       center: selected ? [selected.longitude, selected.latitude] : BRAZIL_CENTER,
       zoom: selected ? 15 : 3.4,
       attributionControl: { compact: true },

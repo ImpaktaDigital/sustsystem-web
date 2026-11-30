@@ -31,7 +31,7 @@ export function AreasCard({ enterprise: e }: { enterprise: Enterprise }) {
         !isLoading && (
           <MapView
             height={320}
-            initialBasemap="satellite"
+            initialBasemap="auto"
             selected={hasPoint ? { latitude: e.latitude!, longitude: e.longitude! } : null}
             polygons={polygons}
           />

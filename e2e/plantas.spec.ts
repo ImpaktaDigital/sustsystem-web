@@ -30,6 +30,8 @@ test('engenheira posiciona elemento, gera prévia e emite planta de delimitaçã
   test.setTimeout(240_000);
   await login(page, 'engenheira@sustsystem.dev');
   await openEnterprise(page);
+  // Projeto com menos de 1 km: o mapa do detalhe abre em "Mapa", não em satélite
+  await expect(page.getByRole('radio', { name: 'Mapa' })).toBeChecked();
 
   // ── Elemento pontual no editor ──
   await page.getByRole('link', { name: 'Abrir editor geográfico' }).click();

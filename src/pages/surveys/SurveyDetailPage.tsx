@@ -260,7 +260,7 @@ export function SurveyDetailPage() {
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack>
             <Card withBorder padding="sm">
-              <MapView height={420} initialBasemap="satellite" polygons={polygons} points={points} />
+              <MapView height={420} initialBasemap="auto" polygons={polygons} points={points} />
             </Card>
 
             <Card withBorder padding={0}>
