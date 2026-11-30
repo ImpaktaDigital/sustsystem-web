@@ -90,6 +90,21 @@ function extentMeters(points: LngLat[]) {
   };
 }
 
+/** Limite do fundo automático: projetos com maior dimensão até este valor usam o mapa; acima, satélite. */
+export const SATELLITE_MIN_EXTENT_M = 1000;
+
+/** Maior dimensão (m) da extensão dos pontos do projeto. */
+export function maxExtentMeters(points: LngLat[]) {
+  if (!points.length) return 0;
+  const { widthM, heightM } = extentMeters(points);
+  return Math.max(widthM, heightM);
+}
+
+/** Fundo automático: até 999 m de extensão → mapa; a partir de 1 km → satélite. */
+export function autoBasemap(points: LngLat[]): 'satellite' | 'streets' {
+  return maxExtentMeters(points) < SATELLITE_MIN_EXTENT_M ? 'streets' : 'satellite';
+}
+
 /** Menor escala padrão em que a extensão (com folga) cabe na moldura do mapa. */
 export function fittingScale(sheet: SheetSize, widthM: number, heightM: number, padding = 1.15) {
   const { map } = frameOf(sheet);

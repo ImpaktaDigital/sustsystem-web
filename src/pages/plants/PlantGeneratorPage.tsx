@@ -12,9 +12,9 @@ import { useAuth } from '../../auth/AuthContext';
 import { LoadingBlock, PageHeader } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { epsgOf, suggestedUtm } from '../../lib/crs';
-import { centroid, formatHa, type LngLat } from '../../lib/geodesy';
+import { centroid, formatHa, formatMeters, type LngLat } from '../../lib/geodesy';
 import { buildPlantPdf, type PlantSpec } from '../../plants/buildPlantPdf';
-import { autoLayout, fittingScale, SHEET_SIZES, STANDARD_SCALES, type SheetSize } from '../../plants/layout';
+import { autoBasemap, autoLayout, fittingScale, maxExtentMeters, SHEET_SIZES, STANDARD_SCALES, type SheetSize } from '../../plants/layout';
 import { plantFileName, savePdf, specFromRecord } from '../../plants/spec';
 import { SymbolIcon } from '../editor/ElementPanel';
 
@@ -53,7 +53,8 @@ export function PlantGeneratorPage() {
   const [elementTypeIds, setElementTypeIds] = useState<Set<string>>(new Set());
   const [sheet, setSheet] = useState<'auto' | SheetSize>('auto');
   const [scale, setScale] = useState<'auto' | number>('auto');
-  const [basemap, setBasemap] = useState<'satellite' | 'streets'>(kind === 'LOCATION' ? 'streets' : 'satellite');
+  // Fundo automático pela dimensão do projeto (até 999 m: mapa; acima: satélite); o usuário pode fixar um dos dois
+  const [basemapChoice, setBasemapChoice] = useState<'auto' | 'satellite' | 'streets'>('auto');
   const [sideLabels, setSideLabels] = useState<SideLabels>(kind === 'LOCATION' ? 'none' : 'all');
   const [responsible, setResponsible] = useState<string | null>(null);
   const [issueDate, setIssueDate] = useState(today());
@@ -93,7 +94,7 @@ export function PlantGeneratorPage() {
   const changeKind = (k: PlantKind) => {
     setKind(k);
     setTitle(TITLES[k]);
-    setBasemap(k === 'LOCATION' ? 'streets' : 'satellite');
+    setBasemapChoice('auto');
     setSideLabels(k === 'LOCATION' ? 'none' : 'all');
     setElementTypeIds(k === 'LOCATION' ? new Set() : new Set(elements.map((e) => e.elementTypeId)));
     setSheet('auto');
@@ -126,9 +127,10 @@ export function PlantGeneratorPage() {
     const scaleDenominator = scale !== 'auto' ? scale : sheet === 'auto' ? auto.scaleDenominator : fittingScale(sheetSize, auto.widthM, auto.heightM);
     const center = kind === 'LOCATION' && enterprisePoint ? enterprisePoint : auto.center;
     const utm = suggestedUtm(centroid(pts));
-    return { sheetSize, scaleDenominator, center, zone: utm.zone!, hemisphere: utm.hemisphere!, epsg: epsgOf(utm), auto };
+    return { sheetSize, scaleDenominator, center, zone: utm.zone!, hemisphere: utm.hemisphere!, epsg: epsgOf(utm), auto, extentM: maxExtentMeters(pts), autoBasemap: autoBasemap(pts) };
   }, [chosenAreas, chosenElements, kind, sheet, scale, enterprisePoint]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const basemap = basemapChoice === 'auto' ? layout?.autoBasemap ?? 'streets' : basemapChoice;
   const revision = nextQ.data?.[kind] ?? 0;
   const ready = !!enterprise && !!layout && !!responsibleName && (kind === 'LOCATION' ? !!enterprisePoint || chosenAreas.length > 0 : chosenAreas.length > 0);
 
@@ -295,7 +297,13 @@ export function PlantGeneratorPage() {
                 <Select label="Escala" value={String(scale)} allowDeselect={false} onChange={(v) => setScale(!v || v === 'auto' ? 'auto' : Number(v))}
                   data={[{ value: 'auto', label: `Automática${layout ? ` (1:${layout.scaleDenominator.toLocaleString('pt-BR')})` : ''}` }, ...STANDARD_SCALES.map((s) => ({ value: String(s), label: `1:${s.toLocaleString('pt-BR')}` }))]} />
               </Group>
-              <SegmentedControl mt="sm" fullWidth size="xs" value={basemap} onChange={(v) => setBasemap(v as 'satellite' | 'streets')} data={[{ value: 'satellite', label: 'Fundo: satélite' }, { value: 'streets', label: 'Fundo: mapa' }]} />
+              <Select mt="sm" label="Fundo da planta" value={basemapChoice} allowDeselect={false} onChange={(v) => setBasemapChoice((v ?? 'auto') as 'auto' | 'satellite' | 'streets')}
+                description={layout ? `Maior dimensão do projeto: ${formatMeters(layout.extentM)} — automático usa mapa até 999 m e satélite acima` : 'Automático: mapa até 999 m de extensão, satélite acima'}
+                data={[
+                  { value: 'auto', label: `Automático (${basemap === 'satellite' ? 'satélite' : 'mapa'})` },
+                  { value: 'streets', label: 'Mapa' },
+                  { value: 'satellite', label: 'Satélite' },
+                ]} />
               <Select mt="sm" label="Cotas (medida de cada lado)" value={sideLabels} allowDeselect={false} onChange={(v) => setSideLabels((v ?? 'all') as SideLabels)}
                 description="Comprimento em metros ao longo de cada lado, do lado de fora da área"
                 data={[
