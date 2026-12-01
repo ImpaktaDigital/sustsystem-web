@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, refreshSession, session, type TokenResponse } from '../api/client';
-import type { Me } from '../api/types';
+import type { Branding, Me } from '../api/types';
 import type { Permission } from '../lib/shared';
 
 type Status = 'loading' | 'authenticated' | 'anonymous';
@@ -22,6 +22,8 @@ interface AuthValue {
   logout(): Promise<void>;
   switchOrganization(organizationId: string): Promise<void>;
   reload(): Promise<void>;
+  /** Atualiza a identidade visual em uso (depois de salva por um administrador). */
+  setBranding(branding: Branding): void;
   can(...permissions: Permission[]): boolean;
 }
 
@@ -59,6 +61,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return session.onExpired(reset);
   }, [loadMe, reset]);
 
+  // Ao voltar para a aba: permissões e identidade visual alteradas por um administrador chegam sem novo login
+  const checkedAt = useRef(Date.now());
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - checkedAt.current < 60_000) return;
+      checkedAt.current = Date.now();
+      api.get<Me>('/auth/me').then(
+        // ignora a resposta se, enquanto isso, a pessoa saiu ou trocou de conta/organização
+        (data) => setMe((cur) => (cur && cur.user.id === data.user.id && cur.organization.id === data.organization.id ? data : cur)),
+        () => undefined,
+      );
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [status]);
+
   const startSession = useCallback(
     async (tokens: TokenResponse) => {
       queryClient.clear();
@@ -81,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       switchOrganization: async (organizationId) =>
         startSession(await api.post<TokenResponse>('/auth/switch-organization', { organizationId })),
       reload: loadMe,
+      setBranding: (branding) => setMe((m) => m && { ...m, organization: { ...m.organization, branding } }),
       can: (...permissions) => !!me && permissions.every((p) => me.permissions.includes(p)),
     }),
     [status, me, startSession, reset, loadMe],

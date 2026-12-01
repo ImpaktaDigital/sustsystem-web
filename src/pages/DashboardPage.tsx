@@ -6,18 +6,19 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import type { EnterpriseFeatureCollection, Paginated } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { PageHeader } from '../components/common';
+import { useBrand } from '../brand/BrandContext';
+import { Logo } from '../components/Logo';
 import { MapView } from '../map/MapView';
 
-function StatCard({ label, value, icon, to, loading }: { label: string; value?: number; icon: ReactNode; to: string; loading: boolean }) {
+function StatCard({ label, value, icon, to, loading, color = 'brand' }: { color?: 'brand' | 'accent'; label: string; value?: number; icon: ReactNode; to: string; loading: boolean }) {
   return (
-    <Card withBorder padding="lg" component={Link} to={to} style={{ textDecoration: 'none' }}>
+    <Card withBorder padding="lg" component={Link} to={to} className="stat-card" data-color={color} style={{ textDecoration: 'none' }}>
       <Group justify="space-between" wrap="nowrap">
         <div>
           <Text fz="xs" c="dimmed" tt="uppercase" fw={700}>{label}</Text>
           {loading ? <Skeleton h={34} w={60} mt={4} /> : <Text fz={30} fw={700} c="dark">{value ?? 0}</Text>}
         </div>
-        <ThemeIcon size={48} radius="md" variant="light" color="forest">{icon}</ThemeIcon>
+        <ThemeIcon size={48} radius="md" variant="light" color={color}>{icon}</ThemeIcon>
       </Group>
     </Card>
   );
@@ -29,6 +30,7 @@ const countQuery = (path: string, query?: Record<string, string>) => () =>
 /** Painel inicial (seção 11.1). Indicadores de licenças, pendências e tarefas entram com os módulos correspondentes. */
 export function DashboardPage() {
   const { me, can } = useAuth();
+  const { logoUrl } = useBrand();
   const navigate = useNavigate();
   const clients = useQuery({ queryKey: ['clients', 'count'], queryFn: countQuery('/clients', { status: 'ACTIVE' }), enabled: can('clients.read') });
   const enterprises = useQuery({ queryKey: ['enterprises', 'count'], queryFn: countQuery('/enterprises', { status: 'ACTIVE' }), enabled: can('enterprises.read') });
@@ -49,7 +51,13 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title={`Olá, ${me?.user.name.split(' ')[0]}`} description={me?.organization.name} />
+      <div className="hero">
+        <div>
+          <Title order={2} c="inherit">{`Olá, ${me?.user.name.split(' ')[0]}`}</Title>
+          <Text fz="sm" mt={2} style={{ opacity: 0.9 }}>{me?.organization.name}</Text>
+        </div>
+        {logoUrl && <div className="hero-logo"><Logo plate /></div>}
+      </div>
       <SimpleGrid cols={{ base: 1, sm: 3 }} mb="lg">
         {can('clients.read') && <StatCard label="Clientes ativos" value={clients.data} loading={clients.isLoading} icon={<IconBuildingCommunity />} to="/clientes" />}
         {can('enterprises.read') && (
@@ -58,6 +66,7 @@ export function DashboardPage() {
             value={enterprises.data}
             loading={enterprises.isLoading}
             icon={<IconBuildingFactory2 />}
+            color="accent"
             to="/empreendimentos"
           />
         )}

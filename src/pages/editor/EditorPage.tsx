@@ -15,6 +15,7 @@ import { LoadingBlock } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { axisLabels, epsgOf, formatPair, suggestedUtm, type Crs } from '../../lib/crs';
 import { centroid, formatMeters, lineLength, type LngLat } from '../../lib/geodesy';
+import { Logo } from '../../components/Logo';
 import { NotFoundPage } from '../NotFoundPage';
 import { AreaPanel, type NewAreaForm } from './AreaPanel';
 import { CrsSelect } from './CrsSelect';
@@ -479,6 +480,7 @@ export function EditorPage() {
 
   return (
     <Box h="100dvh" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div className="brand-strip" />
       {/* Toolbar */}
       <Group px="sm" py={6} gap="xs" wrap="wrap" style={{ borderBottom: '1px solid var(--mantine-color-gray-3)' }}>
         <Tooltip label="Voltar ao empreendimento">
@@ -680,9 +682,12 @@ export function EditorPage() {
           <CrsSelect value={crs} onChange={setCrs} />
           <CursorReadout crs={crs} listeners={cursorListeners.current} />
         </Group>
+        <Group gap="md" wrap="nowrap">
         <Text fz="xs" c="dimmed">
           {editing ? (dirty ? 'Alterações não salvas' : 'Editando') : `${listed.filter((a) => a.status === 'ACTIVE').length} área(s)`} · {crs.kind === 'utm' ? `UTM ${crs.zone}${crs.hemisphere}` : 'SIRGAS 2000'}
         </Text>
+        <Box visibleFrom="sm"><Logo size="sm" /></Box>
+        </Group>
       </Group>
 
       <ImportModal opened={importOpen} onClose={() => setImportOpen(false)} types={types} defaultZone={zone} onImport={runImport} />

@@ -21,9 +21,18 @@ export interface Paginated<T> {
   pageSize: number;
 }
 
+/** Identidade visual da organização (null = padrão do SustSystem). */
+export interface Branding {
+  primaryColor: string | null;
+  secondaryColor: string | null;
+  /** Caminho da logo, relativo à base da API. */
+  logoPath: string | null;
+  logoOnPrimary: boolean;
+}
+
 export interface Me {
   user: { id: string; name: string; email: string; isPlatformAdmin: boolean; lastLoginAt: string | null };
-  organization: { id: string; name: string; document: string | null };
+  organization: { id: string; name: string; document: string | null; branding: Branding };
   role: Role;
   roleLabel: string;
   permissions: Permission[];

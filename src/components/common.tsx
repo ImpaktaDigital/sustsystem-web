@@ -28,7 +28,7 @@ export function PageHeader({
         </Breadcrumbs>
       )}
       <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-        <div>
+        <div className="page-title">
           <Title order={2}>{title}</Title>
           {description && <Text c="dimmed" fz="sm" mt={2}>{description}</Text>}
         </div>

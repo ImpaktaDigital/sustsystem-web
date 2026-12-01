@@ -3,7 +3,6 @@ import '@mantine/notifications/styles.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 
-import { MantineProvider } from '@mantine/core';
 import { ModalsProvider } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -13,7 +12,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { ApiError } from './api/client';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthContext';
-import { theme } from './theme';
+import { BrandProvider } from './brand/BrandContext';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,17 +26,17 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <MantineProvider theme={theme} defaultColorScheme="light">
-      <Notifications position="top-right" />
-      <QueryClientProvider client={queryClient}>
-        <ModalsProvider labels={{ confirm: 'Confirmar', cancel: 'Cancelar' }}>
-          <BrowserRouter>
-            <AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <AuthProvider>
+          <BrandProvider>
+            <Notifications position="top-right" />
+            <ModalsProvider labels={{ confirm: 'Confirmar', cancel: 'Cancelar' }}>
               <App />
-            </AuthProvider>
-          </BrowserRouter>
-        </ModalsProvider>
-      </QueryClientProvider>
-    </MantineProvider>
+            </ModalsProvider>
+          </BrandProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
   </StrictMode>,
 );
