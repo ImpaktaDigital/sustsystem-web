@@ -10,7 +10,6 @@ import type { ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import type { Permission } from '../lib/shared';
-import { useBrand } from '../brand/BrandContext';
 import { Logo } from './Logo';
 import { notifyError } from './notify';
 
@@ -41,7 +40,6 @@ const initials = (name: string) => name.split(' ').filter(Boolean).slice(0, 2).m
 export function AppLayout() {
   const [opened, { toggle, close }] = useDisclosure();
   const { me, can, logout, switchOrganization } = useAuth();
-  const { logoUrl } = useBrand();
   const location = useLocation();
   const navigate = useNavigate();
   // Levantamentos aguardando triagem (atualiza a cada minuto)
@@ -141,7 +139,6 @@ export function AppLayout() {
         </AppShell.Section>
         <AppShell.Section>
           <Text fz="xs" fw={600} px="sm" c="brand.8">{me.organization.name}</Text>
-          {logoUrl && <Text fz={11} c="dimmed" px="sm">com tecnologia SustSystem</Text>}
         </AppShell.Section>
       </AppShell.Navbar>
 
