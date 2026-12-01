@@ -45,7 +45,7 @@ function remembered(): Remembered | null {
 }
 
 /** Páginas que não pertencem a uma organização: sempre com a identidade do SustSystem. */
-const NEUTRAL_PATHS = ['/cadastro', '/privacidade'];
+const NEUTRAL_PATHS = ['/cadastro', '/privacidade', '/excluir-conta'];
 
 export function BrandProvider({ children }: { children: ReactNode }) {
   const { me } = useAuth();

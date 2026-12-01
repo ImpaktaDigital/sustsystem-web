@@ -211,3 +211,25 @@ body {
 .mock-phone-head { display: flex; align-items: center; justify-content: center; width: 100%; padding: 12px 0 2px; background: #fff; }
 .mock-strip { width: 100%; height: 3px; margin-top: -8px; background: linear-gradient(90deg, var(--brand-solid) 0 55%, var(--accent-solid)); }
 .mock-phone .mock-card, .mock-phone .mock-button { max-width: 190px; }
+
+/* Logo da organização + nome do produto */
+.org-brand { display: inline-flex; align-items: center; gap: 12px; }
+.org-brand-name {
+  padding-left: 12px;
+  border-left: 1px solid var(--mantine-color-gray-4);
+  font-weight: 750;
+  font-size: 17px;
+  line-height: 1.5;
+  letter-spacing: 0.3px;
+  color: var(--brand-text);
+  white-space: nowrap;
+}
+.org-brand[data-size='sm'] { gap: 8px; }
+.org-brand[data-size='sm'] .org-brand-name { padding-left: 8px; font-size: 13px; }
+.org-brand[data-size='lg'] { flex-direction: column; gap: 10px; }
+.org-brand[data-size='lg'] .org-brand-name { padding-left: 0; border-left: 0; font-size: 22px; }
+@media (max-width: 575px) {
+  .org-brand[data-size='md'] { gap: 8px; }
+  .org-brand[data-size='md'] .org-logo img { max-width: 110px !important; }
+  .org-brand[data-size='md'] .org-brand-name { padding-left: 8px; font-size: 15px; }
+}

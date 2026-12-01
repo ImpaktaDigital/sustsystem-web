@@ -18,7 +18,7 @@ export function ProductLogo({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   );
 }
 
-/** Logo da organização; sem logo (ou se a imagem falhar), a marca do SustSystem. */
+/** Logo da organização com o nome SustSystem ao lado; sem logo (ou se a imagem falhar), a marca do SustSystem. */
 export function Logo({ size = 'md', plate }: { size?: 'sm' | 'md' | 'lg'; /** Placa de fundo para áreas coloridas. */ plate?: boolean }) {
   const { logoUrl, logoOnPrimary, organizationName } = useBrand();
   const [failed, setFailed] = useState(false);
@@ -28,8 +28,8 @@ export function Logo({ size = 'md', plate }: { size?: 'sm' | 'md' | 'lg'; /** Pl
   const { h, w } = SIZES[size];
   const background = logoOnPrimary ? 'var(--brand-plate)' : plate ? '#fff' : undefined;
   const pad = !background ? 0 : size === 'lg' ? 12 : 5;
-  return (
-    <Box style={{ display: 'inline-flex', background, padding: pad ? `${pad}px ${pad * 2}px` : 0, borderRadius: 10 }}>
+  const image = (
+    <Box className="org-logo" style={{ display: 'inline-flex', background, padding: pad ? `${pad}px ${pad * 2}px` : 0, borderRadius: 10 }}>
       <img
         src={logoUrl}
         alt={organizationName ? `Logo de ${organizationName}` : 'Logo da organização'}
@@ -38,5 +38,13 @@ export function Logo({ size = 'md', plate }: { size?: 'sm' | 'md' | 'lg'; /** Pl
         style={{ display: 'block', maxHeight: h - (size === 'lg' ? 0 : pad), maxWidth: w, width: 'auto', height: 'auto', minHeight: Math.min(20, h), objectFit: 'contain' }}
       />
     </Box>
+  );
+  // Sobre áreas coloridas (placa) vai só a logo: o nome já está no topo da página
+  if (plate) return image;
+  return (
+    <div className="org-brand" data-size={size}>
+      {image}
+      <span className="org-brand-name">SustSystem</span>
+    </div>
   );
 }

@@ -76,6 +76,7 @@ test('demais usuários herdam a identidade e não podem editar', async ({ page }
   expect(await cssVar(page, '--brand-solid')).toBe('#0f4c81');
   const logo = page.getByTestId('org-logo').first();
   await expect(logo).toBeVisible();
+  await expect(page.locator('header .org-brand-name')).toHaveText('SustSystem');
   expect(await logo.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(50);
   await expect(page.getByRole('link', { name: 'Identidade visual' })).toHaveCount(0);
 
@@ -98,6 +99,7 @@ test('demais usuários herdam a identidade e não podem editar', async ({ page }
   await page.getByRole('menuitem', { name: 'Sair' }).click();
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible();
   await expect(page.getByTestId('org-logo')).toBeVisible();
+  await expect(page.locator('.org-brand-name')).toHaveText('SustSystem');
   await shot(page, '44-identidade-login');
   await page.setViewportSize({ width: 390, height: 800 });
   await shot(page, '45-identidade-login-celular');
