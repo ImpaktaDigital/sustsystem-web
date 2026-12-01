@@ -17,6 +17,7 @@ import { EnterpriseDetailPage } from './pages/enterprises/EnterpriseDetailPage';
 import { EnterpriseFormPage } from './pages/enterprises/EnterpriseFormPage';
 import { EnterprisesPage } from './pages/enterprises/EnterprisesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { DeleteAccountPage } from './pages/DeleteAccountPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { OrganizationsPage } from './pages/platform/OrganizationsPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -66,6 +67,7 @@ export function App() {
       <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
       <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
       <Route path="/privacidade" element={<PrivacyPage />} />
+      <Route path="/excluir-conta" element={<DeleteAccountPage />} />
 
       {/* Editor geográfico em tela cheia (fora do layout com menu lateral) */}
       <Route path="/empreendimentos/:id/editor" element={<RequireAuth><Guard permissions={['enterprises.read']}><EditorPage /></Guard></RequireAuth>} />

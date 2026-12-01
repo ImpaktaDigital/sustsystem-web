@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { ProductLogo } from '../components/Logo';
 
 /** Contato do responsável pelo tratamento (configurável no deploy: VITE_PRIVACY_CONTACT). */
-const CONTACT = (import.meta.env.VITE_PRIVACY_CONTACT as string | undefined) || 'carloeira.dev@gmail.com';
+export const CONTACT = (import.meta.env.VITE_PRIVACY_CONTACT as string | undefined) || 'carloeira.dev@gmail.com';
 const UPDATED = '30 de novembro de 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -104,7 +104,7 @@ export function PrivacyPage() {
                 empreendimentos são de responsabilidade da organização que os cadastrou.
               </Text>
               <Text>
-                Para exercer seus direitos ou pedir a exclusão da conta:{' '}
+                Veja o passo a passo em <Anchor component={Link} to="/excluir-conta">Exclusão de conta e dados</Anchor>. Para exercer seus direitos ou pedir a exclusão da conta:{' '}
                 <Anchor href={`mailto:${CONTACT}`}>{CONTACT}</Anchor>
               </Text>
             </Section>
