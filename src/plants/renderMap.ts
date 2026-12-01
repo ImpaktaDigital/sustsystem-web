@@ -21,15 +21,20 @@ export async function renderBasemap(opts: {
   Object.assign(container.style, { position: 'fixed', left: '-100000px', top: '0', width: `${width}px`, height: `${height}px`, pointerEvents: 'none' });
   document.body.appendChild(container);
 
+  // Sem transição entre imagens (senão a captura pode pegar blocos semitransparentes, escuros no JPEG) e fundo claro
+  const style = buildStyle(opts.basemap);
+  for (const layer of style.layers) if (layer.type === 'raster') layer.paint = { ...layer.paint, 'raster-fade-duration': 0 };
+  style.layers.unshift({ id: 'fundo', type: 'background', paint: { 'background-color': '#f2efe9' } });
+
   const map = new maplibregl.Map({
     container,
-    style: buildStyle(opts.basemap),
+    style,
     center: opts.center,
     zoom: opts.zoom,
     interactive: false,
     attributionControl: false,
     pixelRatio: 1,
-    preserveDrawingBuffer: true,
+    canvasContextAttributes: { preserveDrawingBuffer: true },
     fadeDuration: 0,
     maxZoom: 24,
     maxCanvasSize: [16384, 16384],

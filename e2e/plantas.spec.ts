@@ -61,7 +61,7 @@ test('engenheira posiciona elemento, gera prévia e emite planta de delimitaçã
   await page.getByRole('button', { name: 'Salvar elemento' }).click();
   await expect(page.getByText(`Elemento E-${unique} salvo`)).toBeVisible();
   await page.getByRole('tab', { name: /Camadas/ }).click();
-  await expect(page.getByRole('button', { name: `Elemento E-${unique}` })).toBeVisible();
+  await expect(page.locator(`button[aria-label="Elemento E-${unique}"]`)).toBeVisible();
 
   // ── Planta de delimitação ──
   await page.getByRole('link', { name: 'Voltar ao empreendimento' }).click();

@@ -158,13 +158,17 @@ test('administrador convida membro e vê histórico', async ({ page }) => {
   await modal.getByLabel('E-mail').fill(`convidado${unique}@exemplo.com`);
   await modal.getByRole('button', { name: 'Adicionar' }).click();
   await expect(page.getByText(`Convite enviado para convidado${unique}@exemplo.com`)).toBeVisible();
+  await page.getByPlaceholder('Buscar por nome ou e-mail').fill(`Convidado ${unique}`);
   await expect(page.getByText(`Convidado ${unique}`)).toBeVisible();
   await shot(page, '09-usuarios');
 
   // Membro com registros (gestor) só pode ser inativado; o recém-convidado pode ser excluído
+  // pela busca: com muitos membros, a lista é paginada
+  await page.getByPlaceholder('Buscar por nome ou e-mail').fill('Gustavo');
   await page.getByRole('button', { name: /Ações para Gustavo/ }).click();
   await expect(page.getByText(/registro\(s\): apenas inativar/)).toBeVisible();
   await page.keyboard.press('Escape');
+  await page.getByPlaceholder('Buscar por nome ou e-mail').fill(`Convidado ${unique}`);
   await page.getByRole('button', { name: `Ações para Convidado ${unique}` }).click();
   await page.getByRole('menu', { name: `Ações para Convidado ${unique}` }).getByRole('menuitem', { name: 'Excluir usuário', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Excluir' }).click();

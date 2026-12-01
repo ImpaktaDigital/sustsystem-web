@@ -24,10 +24,10 @@ const CAR_RULE = /^[A-Z]{2}-\d{7}-[0-9A-Z]{32}$/;
 
 const schema = z
   .object({
-    clientId: z.string({ required_error: 'Selecione o cliente' }).min(1, 'Selecione o cliente'),
+    clientId: z.string({ error: 'Selecione o cliente' }).min(1, 'Selecione o cliente'),
     name: z.string().trim().min(2, 'Informe o nome'),
     code: optional,
-    type: z.string({ required_error: 'Selecione o tipo' }).min(1, 'Selecione o tipo'),
+    type: z.string({ error: 'Selecione o tipo' }).min(1, 'Selecione o tipo'),
     latitude: z.number().min(-90).max(90).nullable(),
     longitude: z.number().min(-180).max(180).nullable(),
     totalAreaM2: z.number().min(0).nullable(),

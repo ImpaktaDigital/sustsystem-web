@@ -57,7 +57,7 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
       <Group justify="space-between" p="md">
         <div>
           <Text fw={600}>Plantas emitidas</Text>
-          <Text fz="xs" c="dimmed">O PDF de cada revisão fica arquivado exatamente como foi emitido, junto com as versões de área, os elementos e o carimbo usados.</Text>
+          <Text fz="xs" c="dimmed">O PDF é arquivado na emissão. Revisões anteriores ao arquivamento são regeradas a partir do registro.</Text>
         </div>
         {can('plants.issue') && (
           <Menu position="bottom-end" withinPortal>
