@@ -20,6 +20,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { OrganizationsPage } from './pages/platform/OrganizationsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { BrandingPage } from './pages/settings/BrandingPage';
 import { AreaTypesPage } from './pages/settings/AreaTypesPage';
 import { PlantGeneratorPage } from './pages/plants/PlantGeneratorPage';
 import { SurveyDetailPage } from './pages/surveys/SurveyDetailPage';
@@ -83,6 +84,7 @@ export function App() {
         <Route path="levantamentos" element={<Guard permissions={['surveys.review']}><SurveysPage /></Guard>} />
         <Route path="levantamentos/:id" element={<Guard permissions={['surveys.collect']}><SurveyDetailPage /></Guard>} />
         <Route path="configuracoes/tipos-de-area" element={<Guard permissions={['area_types.manage']}><AreaTypesPage /></Guard>} />
+        <Route path="configuracoes/identidade-visual" element={<Guard permissions={['organization.manage']}><BrandingPage /></Guard>} />
         <Route path="usuarios" element={<Guard permissions={['users.read']}><UsersPage /></Guard>} />
         <Route path="plataforma/organizacoes" element={<Guard platform><OrganizationsPage /></Guard>} />
         <Route path="perfil" element={<ProfilePage />} />

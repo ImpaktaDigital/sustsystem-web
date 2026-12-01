@@ -1,7 +1,7 @@
 import { Anchor, Container, List, Paper, Stack, Text, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Logo } from '../components/Logo';
+import { ProductLogo } from '../components/Logo';
 
 /** Contato do responsável pelo tratamento (configurável no deploy: VITE_PRIVACY_CONTACT). */
 const CONTACT = (import.meta.env.VITE_PRIVACY_CONTACT as string | undefined) || 'carloeira.dev@gmail.com';
@@ -21,7 +21,7 @@ export function PrivacyPage() {
   return (
     <Container size="md" py="xl">
       <Stack gap="lg">
-        <Anchor component={Link} to="/login" underline="never"><Logo /></Anchor>
+        <Anchor component={Link} to="/login" underline="never"><ProductLogo /></Anchor>
         <Paper withBorder p="xl" radius="md">
           <Stack gap="lg">
             <div>

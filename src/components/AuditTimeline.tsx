@@ -9,6 +9,7 @@ import { EmptyState, LoadingBlock } from './common';
 const ACTION_LABELS: Record<string, string> = {
   create: 'Cadastro criado',
   update: 'Dados alterados',
+  update_branding: 'Identidade visual alterada',
   activate: 'Reativado',
   deactivate: 'Desativado',
   add_contact: 'Contato adicionado',

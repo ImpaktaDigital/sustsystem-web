@@ -87,7 +87,7 @@ test('gestor faz a triagem: cadastra cliente/empreendimento do pré-cadastro e a
 
   await page.getByRole('link', { name: 'Abrir no editor geográfico' }).click();
   await expect(page.getByRole('button', { name: 'Área Perímetro do sítio' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Elemento Poço 01' })).toBeVisible();
+  await expect(page.locator('button[aria-label="Elemento Poço 01"]')).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/41-levantamento-no-editor.png` });
 
   // As fotos do levantamento aprovado ficam no empreendimento

@@ -2,6 +2,7 @@ import { SegmentedControl } from '@mantine/core';
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type Marker } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
 import type { LngLat } from '../lib/geodesy';
+import { useBrand } from '../brand/BrandContext';
 import { autoBasemap } from '../plants/layout';
 import { BASEMAPS, BRAZIL_CENTER, buildStyle } from './basemaps';
 
@@ -33,6 +34,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 
 /** Mapa MapLibre com alternância Mapa/Satélite, marcadores e seleção de ponto por clique. */
 export function MapView({ height = 400, points = [], selected, onPick, initialBasemap = 'streets', onPointClick, focus, polygons }: Props) {
+  const pinColor = useBrand().tones.brand.solid;
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -91,7 +93,7 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
       const popup = new maplibregl.Popup({ offset: 24, closeButton: false }).setHTML(
         `<strong>${escapeHtml(p.title)}</strong>${p.subtitle ? `<br><span style="color:#666">${escapeHtml(p.subtitle)}</span>` : ''}`,
       );
-      const mk = new maplibregl.Marker({ color: '#1d5c3f' }).setLngLat([p.longitude, p.latitude]).setPopup(popup).addTo(m);
+      const mk = new maplibregl.Marker({ color: pinColor }).setLngLat([p.longitude, p.latitude]).setPopup(popup).addTo(m);
       const el = mk.getElement();
       el.style.cursor = 'pointer';
       el.setAttribute('aria-label', p.title);
@@ -112,7 +114,7 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
         m.fitBounds(bounds, { padding: 60, maxZoom: 13, duration: 0 });
       }
     }
-  }, [points]);
+  }, [points, pinColor]);
 
   // Ponto selecionado (editável)
   useEffect(() => {

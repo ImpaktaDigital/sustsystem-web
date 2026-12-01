@@ -4,12 +4,13 @@ import { api } from '../api/client';
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBuildingCommunity, IconBuildingFactory2, IconChevronDown, IconLayoutDashboard, IconLogout, IconSwitchHorizontal,
-  IconDeviceMobile, IconUserCircle, IconPolygon, IconUsers, IconUsersGroup,
+  IconDeviceMobile, IconPalette, IconUserCircle, IconPolygon, IconUsers, IconUsersGroup,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import type { Permission } from '../lib/shared';
+import { useBrand } from '../brand/BrandContext';
 import { Logo } from './Logo';
 import { notifyError } from './notify';
 
@@ -28,6 +29,7 @@ const NAV: NavItem[] = [
   { to: '/levantamentos', label: 'Levantamentos', icon: <IconDeviceMobile size={18} />, permissions: ['surveys.review'] },
   { to: '/usuarios', label: 'Equipe e usuários', icon: <IconUsers size={18} />, permissions: ['users.read'] },
   { to: '/configuracoes/tipos-de-area', label: 'Tipos de área e símbolos', icon: <IconPolygon size={18} />, permissions: ['area_types.manage'] },
+  { to: '/configuracoes/identidade-visual', label: 'Identidade visual', icon: <IconPalette size={18} />, permissions: ['organization.manage'] },
 ];
 
 const PLATFORM_NAV: NavItem[] = [
@@ -39,6 +41,7 @@ const initials = (name: string) => name.split(' ').filter(Boolean).slice(0, 2).m
 export function AppLayout() {
   const [opened, { toggle, close }] = useDisclosure();
   const { me, can, logout, switchOrganization } = useAuth();
+  const { logoUrl } = useBrand();
   const location = useLocation();
   const navigate = useNavigate();
   // Levantamentos aguardando triagem (atualiza a cada minuto)
@@ -62,7 +65,7 @@ export function AppLayout() {
       active={isActive(item.to)}
       onClick={close}
       variant="light"
-      style={{ borderRadius: 8 }}
+      className="nav-item"
     />
   );
 
@@ -76,19 +79,20 @@ export function AppLayout() {
   };
 
   return (
-    <AppShell header={{ height: 60 }} navbar={{ width: 250, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
+    <AppShell header={{ height: 64 }} navbar={{ width: 250, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
+        <div className="brand-strip" />
+        <Group h={61} px="md" justify="space-between" wrap="nowrap">
           <Group wrap="nowrap">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Abrir menu" />
-            <Logo />
+            <Link to="/" aria-label="Ir para o painel" style={{ textDecoration: 'none', display: 'flex' }}><Logo /></Link>
           </Group>
 
           <Menu position="bottom-end" width={260} withinPortal>
             <Menu.Target>
               <UnstyledButton aria-label="Menu do usuário">
                 <Group gap="xs" wrap="nowrap">
-                  <Avatar color="forest" radius="xl" size={34}>{initials(me.user.name)}</Avatar>
+                  <Avatar color="brand" variant="filled" radius="xl" size={34}>{initials(me.user.name)}</Avatar>
                   <Stack gap={0} visibleFrom="sm">
                     <Text fz="sm" fw={600} lh={1.2}>{me.user.name}</Text>
                     <Text fz="xs" c="dimmed" lh={1.2}>{me.organization.name}</Text>
@@ -136,7 +140,8 @@ export function AppLayout() {
           )}
         </AppShell.Section>
         <AppShell.Section>
-          <Text fz="xs" c="dimmed" px="sm">{me.organization.name}</Text>
+          <Text fz="xs" fw={600} px="sm" c="brand.8">{me.organization.name}</Text>
+          {logoUrl && <Text fz={11} c="dimmed" px="sm">com tecnologia SustSystem</Text>}
         </AppShell.Section>
       </AppShell.Navbar>
 
