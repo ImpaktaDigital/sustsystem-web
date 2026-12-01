@@ -3,7 +3,7 @@ import type { PlantSpec } from './buildPlantPdf';
 import type { SheetSize } from './layout';
 
 /** Especificação de uma revisão já emitida (gera o mesmo PDF da emissão). */
-export function specFromRecord(p: PlantRecord): PlantSpec {
+export function specFromRecord(p: PlantRecord, logo: PlantSpec['logo']): PlantSpec {
   return {
     kind: p.kind,
     title: p.title,
@@ -20,6 +20,7 @@ export function specFromRecord(p: PlantRecord): PlantSpec {
     sideLabels: p.layout.sideLabels ?? 'none',
     center: p.layout.center,
     organizationName: p.snapshot.organization.name,
+    logo,
     enterprise: p.snapshot.enterprise,
     client: p.snapshot.client,
     versionSource: p.snapshot.versionSource,

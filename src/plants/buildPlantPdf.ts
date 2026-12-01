@@ -1,10 +1,11 @@
-import { clip, degrees, endPath, PDFDocument, PDFFont, PDFPage, popGraphicsState, pushGraphicsState, rectangle, rgb, StandardFonts, type RGB } from 'pdf-lib';
+import { clip, degrees, endPath, PDFDocument, PDFFont, PDFImage, PDFPage, popGraphicsState, pushGraphicsState, rectangle, rgb, StandardFonts, type RGB } from 'pdf-lib';
 import type { PlantKind, PlantSnapshotArea, PlantSnapshotElement, SideLabels } from '../api/types';
 import { formatHa, segment, type LngLat } from '../lib/geodesy';
 import { fromUtm, toDms, toUtm } from '../lib/crs';
 import { codeFontSize, shapePath, textOffsetY } from '../lib/symbols';
 import { formatAzimuth } from '../pages/editor/VertexTable';
 import { frameOf, niceInterval, paperProjection, type Frame, type SheetSize } from './layout';
+import { loadPlantLogo } from './logo';
 import { renderBasemap } from './renderMap';
 
 /** Tudo o que é necessário para montar a planta (vem do gerador ou de uma revisão emitida). */
@@ -25,6 +26,8 @@ export interface PlantSpec {
   sideLabels: SideLabels;
   center: LngLat;
   organizationName: string;
+  /** Logo da organização no carimbo; `background` para logos claras. */
+  logo: { url: string; background: string | null } | null;
   enterprise: { name: string; code: string | null; street: string | null; number: string | null; district: string | null; city: string | null; state: string | null; carNumber: string | null; propertyRegistration: string | null; latitude: number | null; longitude: number | null };
   client: { name: string; tradeName: string | null; document: string };
   versionSource: 'validated' | 'current';
@@ -69,6 +72,13 @@ class Canvas {
       x: x * PT, y: this.y(y + h), width: w * PT, height: h * PT,
       color: o.fill, borderColor: o.stroke, borderWidth: o.stroke ? (o.width ?? 0.25) * PT : 0, opacity: o.opacity,
     });
+  }
+
+  /** Imagem inteira, centralizada no retângulo. */
+  image(img: PDFImage, x: number, y: number, w: number, h: number) {
+    const k = Math.min(w / img.width, h / img.height);
+    const [iw, ih] = [img.width * k, img.height * k];
+    this.page.drawImage(img, { x: (x + (w - iw) / 2) * PT, y: this.y(y + (h + ih) / 2), width: iw * PT, height: ih * PT });
   }
 
   line(x1: number, y1: number, x2: number, y2: number, o: { color?: RGB; width?: number; opacity?: number; dash?: number[] } = {}) {
@@ -253,6 +263,9 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const bgImage = await doc.embedJpg(basemapJpeg);
+  // Sem a logo (falha de rede, por exemplo) a planta sai do mesmo jeito, só com o nome do escritório
+  const logoBytes = spec.logo ? await loadPlantLogo(spec.logo.url) : null;
+  const logoImage = logoBytes ? await doc.embedPng(logoBytes) : null;
   const insetImage = inset ? await doc.embedJpg(inset) : null;
 
   const areas = [...spec.areas].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
@@ -429,7 +442,7 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
     c.rect(sx, by + 4, insetSize.w, insetSize.h, { stroke: BLACK, width: 0.2 });
   }
   c.line(frame.side.x, frame.side.y, frame.side.x, frame.side.y + frame.side.h, { width: 0.35 });
-  drawCarimbo(c, spec, frame, carimboY, carimboH, 1, totalSheets, fsBase);
+  drawCarimbo(c, spec, frame, carimboY, carimboH, 1, totalSheets, fsBase, logoImage);
   c.rect(frame.inner.x, frame.inner.y, frame.inner.w, frame.inner.h, { stroke: BLACK, width: 0.5 });
 
   // ── Folhas adicionais (quadros de vértices) ──
@@ -439,7 +452,7 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
     for (const it of items) drawTable(cc, it.table, it.x, it.y, 98, it.rows, fsBase - 0.5);
     cc.line(frame.side.x, frame.side.y, frame.side.x, frame.side.y + frame.side.h, { width: 0.35 });
     drawNotes(cc, notesLines, sx, frame.side.y + frame.side.h - carimboH - notesH, sw, fsBase);
-    drawCarimbo(cc, spec, frame, frame.side.y + frame.side.h - carimboH, carimboH, i + 2, totalSheets, fsBase);
+    drawCarimbo(cc, spec, frame, frame.side.y + frame.side.h - carimboH, carimboH, i + 2, totalSheets, fsBase, logoImage);
     cc.rect(frame.inner.x, frame.inner.y, frame.inner.w, frame.inner.h, { stroke: BLACK, width: 0.5 });
   });
 
@@ -554,7 +567,7 @@ function drawNotes(c: Canvas, lines: string[], x: number, y: number, w: number, 
   }
 }
 
-function drawCarimbo(c: Canvas, spec: PlantSpec, frame: Frame, y: number, h: number, sheetN: number, sheets: number, fs: number) {
+function drawCarimbo(c: Canvas, spec: PlantSpec, frame: Frame, y: number, h: number, sheetN: number, sheets: number, fs: number, logo: PDFImage | null) {
   const x = frame.side.x;
   const w = frame.side.w;
   const rows = [0.17, 0.15, 0.14, 0.13, 0.14, 0.14, 0.13]; // proporções das linhas
@@ -570,7 +583,12 @@ function drawCarimbo(c: Canvas, spec: PlantSpec, frame: Frame, y: number, h: num
   };
   const rh = (i: number) => rows[i] * h;
   c.rect(x, y, w, h, { fill: WHITE });
-  cell('Escritório', spec.organizationName, x, ys[0], w, rh(0), { bold: true, size: fs + 0.5 });
+  const logoW = logo ? w * 0.36 : 0;
+  cell('Escritório', spec.organizationName, x, ys[0], w - logoW, rh(0), { bold: true, size: fs + 0.5 });
+  if (logo) {
+    c.rect(x + w - logoW, ys[0], logoW, rh(0), { stroke: BLACK, width: 0.2, fill: spec.logo?.background ? hex(spec.logo.background) : undefined });
+    c.image(logo, x + w - logoW + 1, ys[0] + 0.9, logoW - 2, rh(0) - 1.8);
+  }
   cell('Título', spec.title.toUpperCase(), x, ys[1], w, rh(1), { bold: true, size: fs + 1 });
   cell('Empreendimento', spec.enterprise.name + (spec.enterprise.code ? ` (${spec.enterprise.code})` : ''), x, ys[2], w, rh(2));
   cell('Cliente', spec.client.tradeName || spec.client.name, x, ys[3], w, rh(3));

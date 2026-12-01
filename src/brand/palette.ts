@@ -1,6 +1,6 @@
 /**
  * Cores da identidade visual da organização. A pessoa escolhe qualquer cor; daqui saem os tons usados na interface,
- * sempre com contraste suficiente para leitura. Cópia idêntica em sustsystem-app/src/lib/palette.ts.
+ * sempre com contraste suficiente para leitura. Cópia idêntica em sustsystem-app/src/lib/palette.ts e sustsystem-api/src/lib/palette.ts.
  */
 export const DEFAULT_PRIMARY = '#1d5c3f';
 export const DEFAULT_SECONDARY = '#34629d';
