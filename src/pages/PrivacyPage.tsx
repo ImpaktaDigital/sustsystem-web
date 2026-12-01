@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Logo } from '../components/Logo';
 
 /** Contato do responsável pelo tratamento (configurável no deploy: VITE_PRIVACY_CONTACT). */
-const CONTACT = import.meta.env.VITE_PRIVACY_CONTACT as string | undefined;
+const CONTACT = (import.meta.env.VITE_PRIVACY_CONTACT as string | undefined) || 'carloeira.dev@gmail.com';
 const UPDATED = '30 de novembro de 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -105,7 +105,7 @@ export function PrivacyPage() {
               </Text>
               <Text>
                 Para exercer seus direitos ou pedir a exclusão da conta:{' '}
-                {CONTACT ? <Anchor href={`mailto:${CONTACT}`}>{CONTACT}</Anchor> : 'use o e-mail de contato informado na página do app na Google Play.'}
+                <Anchor href={`mailto:${CONTACT}`}>{CONTACT}</Anchor>
               </Text>
             </Section>
 
