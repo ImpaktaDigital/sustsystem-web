@@ -34,7 +34,8 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
     setBusy(p.id);
     try {
       const record = await api.get<PlantRecord>(`/plants/${p.id}`);
-      const spec = specFromRecord(record);
+      // Revisão antiga: sai como foi emitida, sem a logo atual
+      const spec = specFromRecord(record, null);
       const bytes = await buildPlantPdf(spec);
       savePdf(bytes, plantFileName(spec));
       if (can('plants.issue')) {

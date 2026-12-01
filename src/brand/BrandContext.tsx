@@ -117,6 +117,12 @@ function useFavicon(logoUrl: string | null, background: string | null) {
   }, [logoUrl, background]);
 }
 
+/** Logo para o carimbo das plantas. */
+export function usePlantLogo() {
+  const { logoUrl, logoOnPrimary, tones } = useBrand();
+  return useMemo(() => (logoUrl ? { url: logoUrl, background: logoOnPrimary ? tones.brand.plate : null } : null), [logoUrl, logoOnPrimary, tones]);
+}
+
 export function useBrand() {
   const ctx = useContext(BrandContext);
   if (!ctx) throw new Error('useBrand fora do BrandProvider');

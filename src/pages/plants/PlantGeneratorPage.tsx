@@ -1,3 +1,4 @@
+import { usePlantLogo } from '../../brand/BrandContext';
 import {
   Alert, Badge, Box, Button, Card, Checkbox, Grid, Group, Loader, MultiSelect, Radio, SegmentedControl, Select, Stack, Text, TextInput, Title,
 } from '@mantine/core';
@@ -135,11 +136,12 @@ export function PlantGeneratorPage() {
   const revision = nextQ.data?.[kind] ?? 0;
   const ready = !!enterprise && !!layout && !!responsibleName && (kind === 'LOCATION' ? !!enterprisePoint || chosenAreas.length > 0 : chosenAreas.length > 0);
 
+  const plantLogo = usePlantLogo();
   const buildSpec = (draft: boolean): PlantSpec => ({
     kind, title: title.trim() || TITLES[kind], revision, revisionNotes: revisionNotes.trim() || null, issueDate,
     responsibleName: responsibleName ?? '', sheetSize: layout!.sheetSize, scaleDenominator: layout!.scaleDenominator,
     zone: layout!.zone, hemisphere: layout!.hemisphere, epsg: layout!.epsg, basemap, sideLabels, center: layout!.center,
-    organizationName: me?.organization.name ?? '',
+    organizationName: me?.organization.name ?? '', logo: plantLogo,
     enterprise: {
       name: enterprise!.name, code: enterprise!.code, street: enterprise!.street ?? null, number: enterprise!.number ?? null, district: enterprise!.district ?? null,
       city: enterprise!.city ?? null, state: enterprise!.state ?? null, carNumber: enterprise!.carNumber, propertyRegistration: enterprise!.propertyRegistration,
@@ -181,7 +183,7 @@ export function PlantGeneratorPage() {
         layout: { basemap, sideLabels, center: layout!.center, zone: layout!.zone, hemisphere: layout!.hemisphere },
       });
       setProgress('Gerando o PDF da revisão emitida…');
-      const spec = specFromRecord(record);
+      const spec = specFromRecord(record, plantLogo);
       const bytes = await buildPlantPdf(spec, setProgress);
       savePdf(bytes, plantFileName(spec));
       setProgress('Arquivando o PDF…');
