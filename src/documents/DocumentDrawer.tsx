@@ -146,6 +146,16 @@ export function DocumentDrawer({ documentId, onClose }: { documentId: string | n
               <Field label="Empreendimento">
                 {doc.enterprise ? <Anchor component={Link} to={`/empreendimentos/${doc.enterprise.id}?aba=documentos`} fz="sm">{doc.enterprise.name}</Anchor> : 'Documento do cliente'}
               </Field>
+              {(doc.process || doc.license) && (
+                <>
+                  <Field label="Processo">
+                    {doc.process && <Anchor component={Link} to={`/licenciamento/processos/${doc.process.id}`} fz="sm">{doc.process.title}</Anchor>}
+                  </Field>
+                  <Field label="Licença">
+                    {doc.license && <Anchor component={Link} to={`/licenciamento?aba=licencas&licenca=${doc.license.id}`} fz="sm">{doc.license.number}</Anchor>}
+                  </Field>
+                </>
+              )}
               <Field label="Número / protocolo">{doc.number}</Field>
               <Field label="Órgão / emissor">{doc.issuer}</Field>
               <Field label="Emissão">{doc.issuedAt && formatDay(doc.issuedAt)}</Field>

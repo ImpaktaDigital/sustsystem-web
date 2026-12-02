@@ -1,10 +1,13 @@
 import { Card, Group, SimpleGrid, Skeleton, Text, ThemeIcon, Title } from '@mantine/core';
-import { IconAlertTriangle, IconBuildingCommunity, IconBuildingFactory2, IconCalendarDue, IconFileCheck, IconMapPin, IconUsers } from '@tabler/icons-react';
+import {
+  IconAlertTriangle, IconBuildingCommunity, IconBuildingFactory2, IconCalendarDue, IconCertificate, IconFileCheck, IconHourglass, IconMapPin,
+  IconRefresh, IconUsers,
+} from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import type { DocumentSummary, EnterpriseFeatureCollection, Paginated } from '../api/types';
+import type { DocumentSummary, EnterpriseFeatureCollection, LicensingSummary, Paginated } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { useBrand } from '../brand/BrandContext';
 import { Logo } from '../components/Logo';
@@ -27,7 +30,7 @@ function StatCard({ label, value, icon, to, loading, color = 'brand' }: { color?
 const countQuery = (path: string, query?: Record<string, string>) => () =>
   api.get<Paginated<unknown>>(path, { pageSize: 1, ...query }).then((r) => r.total);
 
-/** Painel inicial (seção 11.1). Indicadores de processos, licenças e tarefas entram com os módulos correspondentes. */
+/** Painel inicial (seção 11.1). Indicadores de tarefas e condicionantes entram com os módulos correspondentes. */
 export function DashboardPage() {
   const { me, can } = useAuth();
   const { logoUrl } = useBrand();
@@ -36,6 +39,7 @@ export function DashboardPage() {
   const enterprises = useQuery({ queryKey: ['enterprises', 'count'], queryFn: countQuery('/enterprises', { status: 'ACTIVE' }), enabled: can('enterprises.read') });
   const users = useQuery({ queryKey: ['users', 'count'], queryFn: countQuery('/users', { status: 'ACTIVE' }), enabled: can('users.read') });
   const docs = useQuery({ queryKey: ['documents', 'summary', {}], queryFn: () => api.get<DocumentSummary>('/documents/summary'), enabled: can('documents.read') });
+  const lic = useQuery({ queryKey: ['processes', 'summary', {}], queryFn: () => api.get<LicensingSummary>('/processes/summary'), enabled: can('processes.read') });
   const geo = useQuery({
     queryKey: ['enterprises', 'geojson'],
     queryFn: () => api.get<EnterpriseFeatureCollection>('/enterprises/geojson'),
@@ -73,6 +77,21 @@ export function DashboardPage() {
         )}
         {can('users.read') && <StatCard label="Membros da equipe" value={users.data} loading={users.isLoading} icon={<IconUsers />} to="/usuarios" />}
       </SimpleGrid>
+
+      {can('processes.read') && (
+        <SimpleGrid cols={{ base: 1, sm: 3 }} mb="lg">
+          <StatCard label="Processos em andamento" value={lic.data?.open} loading={lic.isLoading} icon={<IconHourglass />} to="/licenciamento" />
+          <StatCard label="Exigências do órgão" value={lic.data?.requirements} loading={lic.isLoading} icon={<IconCertificate />} color="accent" to="/licenciamento?situacao=requirements" />
+          <StatCard
+            label="Licenças: renovar ou vencidas"
+            value={lic.data ? lic.data.licensesRenewal + lic.data.licensesExpired : undefined}
+            loading={lic.isLoading}
+            icon={<IconRefresh />}
+            color="accent"
+            to={lic.data?.licensesExpired ? '/licenciamento?aba=licencas&situacao=expired' : '/licenciamento?aba=licencas&situacao=renewal'}
+          />
+        </SimpleGrid>
+      )}
 
       {can('documents.read') && (
         <SimpleGrid cols={{ base: 1, sm: 3 }} mb="lg">
