@@ -1,10 +1,10 @@
 import { Card, Group, SimpleGrid, Skeleton, Text, ThemeIcon, Title } from '@mantine/core';
-import { IconBuildingCommunity, IconBuildingFactory2, IconMapPin, IconUsers } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBuildingCommunity, IconBuildingFactory2, IconCalendarDue, IconFileCheck, IconMapPin, IconUsers } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import type { EnterpriseFeatureCollection, Paginated } from '../api/types';
+import type { DocumentSummary, EnterpriseFeatureCollection, Paginated } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { useBrand } from '../brand/BrandContext';
 import { Logo } from '../components/Logo';
@@ -27,7 +27,7 @@ function StatCard({ label, value, icon, to, loading, color = 'brand' }: { color?
 const countQuery = (path: string, query?: Record<string, string>) => () =>
   api.get<Paginated<unknown>>(path, { pageSize: 1, ...query }).then((r) => r.total);
 
-/** Painel inicial (seção 11.1). Indicadores de licenças, pendências e tarefas entram com os módulos correspondentes. */
+/** Painel inicial (seção 11.1). Indicadores de processos, licenças e tarefas entram com os módulos correspondentes. */
 export function DashboardPage() {
   const { me, can } = useAuth();
   const { logoUrl } = useBrand();
@@ -35,6 +35,7 @@ export function DashboardPage() {
   const clients = useQuery({ queryKey: ['clients', 'count'], queryFn: countQuery('/clients', { status: 'ACTIVE' }), enabled: can('clients.read') });
   const enterprises = useQuery({ queryKey: ['enterprises', 'count'], queryFn: countQuery('/enterprises', { status: 'ACTIVE' }), enabled: can('enterprises.read') });
   const users = useQuery({ queryKey: ['users', 'count'], queryFn: countQuery('/users', { status: 'ACTIVE' }), enabled: can('users.read') });
+  const docs = useQuery({ queryKey: ['documents', 'summary', {}], queryFn: () => api.get<DocumentSummary>('/documents/summary'), enabled: can('documents.read') });
   const geo = useQuery({
     queryKey: ['enterprises', 'geojson'],
     queryFn: () => api.get<EnterpriseFeatureCollection>('/enterprises/geojson'),
@@ -72,6 +73,21 @@ export function DashboardPage() {
         )}
         {can('users.read') && <StatCard label="Membros da equipe" value={users.data} loading={users.isLoading} icon={<IconUsers />} to="/usuarios" />}
       </SimpleGrid>
+
+      {can('documents.read') && (
+        <SimpleGrid cols={{ base: 1, sm: 3 }} mb="lg">
+          <StatCard label="Pendências de documentos" value={docs.data?.pending} loading={docs.isLoading} icon={<IconAlertTriangle />} color="accent" to="/documentos?situacao=pending" />
+          <StatCard label="Aguardando revisão" value={docs.data?.review} loading={docs.isLoading} icon={<IconFileCheck />} to="/documentos?situacao=review" />
+          <StatCard
+            label="Vencendo em 30 dias"
+            value={docs.data?.expiring}
+            loading={docs.isLoading}
+            icon={<IconCalendarDue />}
+            color="accent"
+            to="/documentos?situacao=expiring"
+          />
+        </SimpleGrid>
+      )}
 
       {can('enterprises.read') && (
         <Card withBorder padding="lg">

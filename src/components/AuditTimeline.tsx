@@ -29,6 +29,11 @@ const ACTION_LABELS: Record<string, string> = {
   element_restore: 'Elemento pontual restaurado',
   plant_issue: 'Planta emitida',
   survey_approve: 'Levantamento de campo aprovado',
+  upload: 'Arquivo enviado',
+  approve: 'Aprovado na revisão',
+  reject: 'Reprovado na revisão',
+  archive: 'Arquivado',
+  restore: 'Restaurado',
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -37,6 +42,8 @@ const FIELD_LABELS: Record<string, string> = {
   latitude: 'latitude', longitude: 'longitude', responsibleUserId: 'responsável', type: 'tipo', code: 'identificação',
   totalAreaM2: 'área total', builtAreaM2: 'área construída', carNumber: 'CAR', activities: 'atividades',
   mainCnae: 'CNAE principal', secondaryCnaes: 'CNAEs secundários',
+  title: 'título', description: 'observações', issuer: 'emissor', issuedAt: 'emissão', expiresAt: 'validade', dueDate: 'prazo',
+  categoryId: 'categoria', enterpriseId: 'empreendimento',
 };
 
 function describe(log: AuditLog) {
@@ -47,6 +54,12 @@ function describe(log: AuditLog) {
   }
   if (log.action === 'areas_export') return `${String(d.format).toUpperCase()} — versões ${d.source === 'validated' ? 'validadas' : 'atuais'} (${d.count} área(s))`;
   if (log.action === 'survey_approve') return `${String(d.name)} — ${d.areas} área(s), ${d.elements} elemento(s)`;
+  if (log.entityType === 'document') {
+    if (log.action === 'upload') return `Versão ${d.version} — ${String(d.fileName)}`;
+    if (log.action === 'approve') return `Versão ${d.version}`;
+    if (log.action === 'reject') return `Versão ${d.version}${d.notes ? ` — ${String(d.notes)}` : ''}`;
+    return null;
+  }
   if (log.action === 'plant_issue') return `${String(d.name)} R${String(d.revision).padStart(2, '0')} — ${d.sheet}, 1:${Number(d.scale).toLocaleString('pt-BR')} · RT ${d.responsible}`;
   if (typeof d.areaId === 'string') {
     const ha = typeof d.areaM2 === 'number' ? ` · ${(d.areaM2 / 10_000).toLocaleString('pt-BR', { maximumFractionDigits: 4 })} ha` : '';

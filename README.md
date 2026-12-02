@@ -21,17 +21,19 @@ Para usar a API publicada a partir do `localhost`, o Render precisa ter `http://
 | `npm run build` | Build de produção (`dist/`) |
 | `npm run e2e` | Testes de ponta a ponta (Playwright). Exigem API local com seed e `npm run dev` rodando. Na primeira vez: `npx playwright install chromium` |
 
-## Telas (Partes 2 a 4)
+## Telas (Partes 2 a 6)
 
 | Rota | Tela |
 |---|---|
 | `/login`, `/cadastro`, `/esqueci-senha`, `/redefinir-senha` | Acesso. A última é o destino dos links de convite e de redefinição enviados por e-mail |
-| `/` | Painel com indicadores e mapa dos empreendimentos |
+| `/` | Painel com indicadores (cadastros, pendências e vencimentos de documentos) e mapa dos empreendimentos |
 | `/clientes` | Lista, busca, cadastro PF/PJ, contatos, empreendimentos e histórico |
 | `/empreendimentos` | Lista com filtros, cadastro com localização no mapa, atividades, dados fundiários, equipe e histórico |
 | `/empreendimentos/:id/editor` | **Editor geográfico** (tela cheia): desenho e edição de polígonos, desfazer/refazer, medição, camadas por tipo, vértices em UTM/geográficas, colar coordenadas, importação (GeoJSON, KML, KMZ, Shapefile .zip), exportação (GeoJSON, KML), histórico de versões e validação técnica |
 | `/empreendimentos/:id?aba=plantas` | Revisões de planta emitidas (novo download idêntico do PDF) |
 | `/empreendimentos/:id/plantas/nova` | **Gerador de planta** de localização ou delimitação: áreas (validadas ou atuais), quadro de vértices, elementos, folha/escala automáticas, carimbo (responsável técnico, data, revisão), prévia e emissão |
+| `/documentos` | **Documentos**: arquivos e pendências de clientes e empreendimentos, filtros (pendências, prazo vencido, aguardando revisão, vencendo em 30 dias, vencidos; `?situacao=`), versões, revisão técnica (aprovar/reprovar com motivo), arquivamento e histórico. Também nas abas Documentos do cliente e do empreendimento |
+| `/configuracoes/categorias-de-documento` | Categorias de documento da organização |
 | `/configuracoes/tipos-de-area` | Tipos de área (nome, cor) e tipos de elemento pontual (símbolo: forma, sigla e cor) |
 | `/usuarios` | Equipe: convites, perfis, desativação e exclusão (só sem registros) |
 | `/plataforma/organizacoes` | Operador da plataforma: organizações |
