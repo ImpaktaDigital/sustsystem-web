@@ -1,5 +1,5 @@
 /** Tipos das respostas da API (espelham o contrato OpenAPI em /docs/openapi.json). */
-import type { Permission, Role } from '../lib/shared';
+import type { DocumentStatus, Permission, Role } from '../lib/shared';
 
 export type RecordStatus = 'ACTIVE' | 'INACTIVE';
 export type PersonType = 'PF' | 'PJ';
@@ -138,7 +138,7 @@ export interface Enterprise extends Address {
   activities?: Activity[];
   assignments?: Array<{ user: UserSummary }>;
   /** Totais das abas (só no detalhe). */
-  counts?: { plants: number; photos: number };
+  counts?: { plants: number; photos: number; documents: number };
 }
 
 export interface Member {
@@ -443,3 +443,81 @@ export interface SurveyDetail extends Omit<SurveySummary, '_count' | 'enterprise
   features: SurveyFeature[];
   photos: SurveyPhoto[];
 }
+
+// ───────────── Parte 6 — Documentos ─────────────
+
+export type { DocumentStatus } from '../lib/shared';
+
+export interface DocumentCategory {
+  id: string;
+  name: string;
+  description: string | null;
+  sortOrder: number;
+  status: RecordStatus;
+  documentCount?: number;
+}
+
+export interface PersonRef {
+  id: string;
+  name: string;
+}
+
+export interface DocumentFile {
+  id: string;
+  version: number;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number | null;
+  uploadedAt: string;
+}
+
+export interface DocumentItem {
+  id: string;
+  clientId: string;
+  enterpriseId: string | null;
+  categoryId: string;
+  title: string;
+  description: string | null;
+  number: string | null;
+  issuer: string | null;
+  issuedAt: string | null;
+  expiresAt: string | null;
+  dueDate: string | null;
+  responsibleUserId: string | null;
+  status: DocumentStatus;
+  currentVersion: number;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  category: { id: string; name: string };
+  client: { id: string; name: string; tradeName: string | null };
+  enterprise: { id: string; name: string } | null;
+  responsible: PersonRef | null;
+  currentFile: DocumentFile | null;
+}
+
+export interface DocumentVersion extends DocumentFile {
+  checksum: string | null;
+  notes: string | null;
+  reviewDecision: 'APPROVED' | 'REJECTED' | null;
+  reviewNotes: string | null;
+  reviewedAt: string | null;
+  uploadedBy: PersonRef | null;
+  reviewedBy: PersonRef | null;
+}
+
+export interface DocumentDetail extends DocumentItem {
+  createdBy: PersonRef | null;
+  versions: DocumentVersion[];
+}
+
+export interface DocumentSummary {
+  total: number;
+  pending: number;
+  review: number;
+  overdue: number;
+  expired: number;
+  expiring: number;
+}
+
+export type DocumentSituation = 'pending' | 'review' | 'overdue' | 'expired' | 'expiring';

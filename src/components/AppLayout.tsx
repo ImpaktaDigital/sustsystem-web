@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBuildingCommunity, IconBuildingFactory2, IconChevronDown, IconLayoutDashboard, IconLogout, IconSwitchHorizontal,
-  IconDeviceMobile, IconPalette, IconUserCircle, IconPolygon, IconUsers, IconUsersGroup,
+  IconDeviceMobile, IconFiles, IconFolders, IconPalette, IconUserCircle, IconPolygon, IconUsers, IconUsersGroup,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -26,8 +26,10 @@ const NAV: NavItem[] = [
   { to: '/clientes', label: 'Clientes', icon: <IconBuildingCommunity size={18} />, permissions: ['clients.read'] },
   { to: '/empreendimentos', label: 'Empreendimentos', icon: <IconBuildingFactory2 size={18} />, permissions: ['enterprises.read'] },
   { to: '/levantamentos', label: 'Levantamentos', icon: <IconDeviceMobile size={18} />, permissions: ['surveys.review'] },
+  { to: '/documentos', label: 'Documentos', icon: <IconFiles size={18} />, permissions: ['documents.read'] },
   { to: '/usuarios', label: 'Equipe e usuários', icon: <IconUsers size={18} />, permissions: ['users.read'] },
   { to: '/configuracoes/tipos-de-area', label: 'Tipos de área e símbolos', icon: <IconPolygon size={18} />, permissions: ['area_types.manage'] },
+  { to: '/configuracoes/categorias-de-documento', label: 'Categorias de documento', icon: <IconFolders size={18} />, permissions: ['documents.categories'] },
   { to: '/configuracoes/identidade-visual', label: 'Identidade visual', icon: <IconPalette size={18} />, permissions: ['organization.manage'] },
 ];
 

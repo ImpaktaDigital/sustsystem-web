@@ -5,7 +5,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api/client';
-import { ENTERPRISE_TYPE_LABELS, type Client, type Contact } from '../../api/types';
+import { ENTERPRISE_TYPE_LABELS, type Client, type Contact, type DocumentSummary } from '../../api/types';
+import { DocumentsPanel } from '../../documents/DocumentsPanel';
 import { useAuth } from '../../auth/AuthContext';
 import { formatAddress } from '../../components/AddressFields';
 import { AuditTimeline } from '../../components/AuditTimeline';
@@ -25,6 +26,11 @@ export function ClientDetailPage() {
   const queryClient = useQueryClient();
   const [contactModal, setContactModal] = useState<{ open: boolean; contact: Contact | null }>({ open: false, contact: null });
   const { data: client, isLoading, error } = useQuery({ queryKey: ['client', id], queryFn: () => api.get<Client>(`/clients/${id}`) });
+  const docSummary = useQuery({
+    queryKey: ['documents', 'summary', { clientId: id }],
+    queryFn: () => api.get<DocumentSummary>('/documents/summary', { clientId: id }),
+    enabled: can('documents.read'),
+  });
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['client', id] });
@@ -94,6 +100,7 @@ export function ClientDetailPage() {
           <Tabs.Tab value="dados">Dados</Tabs.Tab>
           <Tabs.Tab value="contatos">Contatos ({client.contacts?.length ?? 0})</Tabs.Tab>
           <Tabs.Tab value="empreendimentos">Empreendimentos ({client.enterprises?.length ?? 0})</Tabs.Tab>
+          {can('documents.read') && <Tabs.Tab value="documentos">Documentos{docSummary.data ? ` (${docSummary.data.total})` : ''}</Tabs.Tab>}
           {can('audit.read') && <Tabs.Tab value="historico">Histórico</Tabs.Tab>}
         </Tabs.List>
 
@@ -200,6 +207,10 @@ export function ClientDetailPage() {
             )}
           </Card>
         </Tabs.Panel>
+
+        {can('documents.read') && (
+          <Tabs.Panel value="documentos"><DocumentsPanel clientId={id} showOwner="enterprise" /></Tabs.Panel>
+        )}
 
         {can('audit.read') && (
           <Tabs.Panel value="historico">

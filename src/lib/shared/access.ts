@@ -43,6 +43,14 @@ export const PERMISSIONS = [
   'surveys.collect',
   /** Triar, vincular e aprovar levantamentos recebidos do app. */
   'surveys.review',
+  /** Consultar documentos (os de empreendimento seguem a visibilidade do empreendimento; os do cliente exigem `clients.read`). */
+  'documents.read',
+  /** Cadastrar documentos e pendências, enviar novas versões e arquivar. */
+  'documents.write',
+  /** Revisar (aprovar/reprovar) a versão atual de um documento. */
+  'documents.review',
+  /** Configurar as categorias de documento da organização. */
+  'documents.categories',
   'audit.read',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
@@ -52,11 +60,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   MANAGER: [
     'users.read', 'clients.read', 'clients.write',
     'enterprises.read', 'enterprises.read_all', 'enterprises.write', 'enterprises.assign',
-    'areas.write', 'area_types.manage', 'plants.issue', 'surveys.collect', 'surveys.review', 'audit.read',
+    'areas.write', 'area_types.manage', 'plants.issue', 'surveys.collect', 'surveys.review',
+    'documents.read', 'documents.write', 'documents.categories', 'audit.read',
   ],
   ENGINEER: ['users.read', 'clients.read', 'enterprises.read', 'enterprises.read_all', 'enterprises.write', 'areas.write', 'areas.validate', 'plants.issue',
-    'surveys.collect', 'surveys.review'],
-  FIELD_TECH: ['enterprises.read', 'areas.write', 'surveys.collect'],
+    'surveys.collect', 'surveys.review', 'documents.read', 'documents.write', 'documents.review'],
+  FIELD_TECH: ['enterprises.read', 'areas.write', 'surveys.collect', 'documents.read', 'documents.write'],
   CLIENT: [],
 };
 
