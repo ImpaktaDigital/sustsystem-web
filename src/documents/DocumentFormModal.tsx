@@ -3,7 +3,7 @@ import { IconPaperclip } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
-import type { Client, DocumentCategory, DocumentDetail, Enterprise, Member, Paginated } from '../api/types';
+import type { Client, DocumentCategory, DocumentDetail, Enterprise, LicenseItem, Member, Paginated, ProcessItem } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { notifyError, notifySuccess } from '../components/notify';
 import { DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, formatBytes } from '../lib/shared';
@@ -17,6 +17,9 @@ interface Props {
   /** Cliente/empreendimento fixos (cadastro a partir das telas do cliente ou do empreendimento). */
   clientId?: string;
   enterpriseId?: string;
+  /** Processo/licença fixos (cadastro a partir da tela do processo ou da licença). */
+  processId?: string;
+  licenseId?: string;
   onSaved?: (doc: DocumentDetail) => void;
 }
 
@@ -31,13 +34,15 @@ interface FormState {
   expiresAt: string;
   dueDate: string;
   responsibleUserId: string | null;
+  processId: string | null;
+  licenseId: string | null;
   description: string;
 }
 
 const NO_ENTERPRISE = '__client__';
 const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : '');
 
-export function DocumentFormModal({ opened, onClose, doc, clientId, enterpriseId, onSaved }: Props) {
+export function DocumentFormModal({ opened, onClose, doc, clientId, enterpriseId, processId, licenseId, onSaved }: Props) {
   const { can } = useAuth();
   const queryClient = useQueryClient();
   const editing = !!doc;
@@ -52,9 +57,9 @@ export function DocumentFormModal({ opened, onClose, doc, clientId, enterpriseId
     setForm(doc ? {
       clientId: doc.clientId, enterpriseId: doc.enterpriseId, categoryId: doc.categoryId, title: doc.title,
       number: doc.number ?? '', issuer: doc.issuer ?? '', issuedAt: day(doc.issuedAt), expiresAt: day(doc.expiresAt), dueDate: day(doc.dueDate),
-      responsibleUserId: doc.responsibleUserId, description: doc.description ?? '',
-    } : { ...emptyForm(), clientId: clientId ?? null, enterpriseId: enterpriseId ?? null });
-  }, [opened, doc, clientId, enterpriseId]);
+      responsibleUserId: doc.responsibleUserId, description: doc.description ?? '', processId: doc.processId, licenseId: doc.licenseId,
+    } : { ...emptyForm(), clientId: clientId ?? null, enterpriseId: enterpriseId ?? null, processId: processId ?? null, licenseId: licenseId ?? null });
+  }, [opened, doc, clientId, enterpriseId, processId, licenseId]);
 
   const categoriesQ = useQuery({ queryKey: ['document-categories'], queryFn: () => api.get<DocumentCategory[]>('/document-categories'), enabled: opened });
   const teamQ = useQuery({
@@ -77,6 +82,19 @@ export function DocumentFormModal({ opened, onClose, doc, clientId, enterpriseId
     enabled: opened && !enterpriseId && (!!ownerClient || !can('clients.read')),
   });
 
+  // Vínculo opcional com processo/licença do empreendimento (oculto quando vem fixo da tela do processo/licença)
+  const showLinks = !!form.enterpriseId && can('processes.read') && !processId && !licenseId;
+  const linkProcessesQ = useQuery({
+    queryKey: ['processes', 'pick', form.enterpriseId],
+    queryFn: () => api.get<Paginated<ProcessItem>>('/processes', { enterpriseId: form.enterpriseId!, pageSize: 100 }),
+    enabled: opened && showLinks,
+  });
+  const linkLicensesQ = useQuery({
+    queryKey: ['licenses', 'pick', form.enterpriseId],
+    queryFn: () => api.get<Paginated<LicenseItem>>('/licenses', { enterpriseId: form.enterpriseId!, pageSize: 100 }),
+    enabled: opened && showLinks,
+  });
+
   const save = useMutation({
     mutationFn: async () => {
       const common = {
@@ -84,6 +102,7 @@ export function DocumentFormModal({ opened, onClose, doc, clientId, enterpriseId
         number: form.number.trim() || null, issuer: form.issuer.trim() || null, description: form.description.trim() || null,
         issuedAt: form.issuedAt || null, expiresAt: form.expiresAt || null, dueDate: form.dueDate || null,
         responsibleUserId: form.responsibleUserId,
+        processId: form.enterpriseId ? form.processId : null, licenseId: form.enterpriseId ? form.licenseId : null,
       };
       if (doc) return api.patch<DocumentDetail>(`/documents/${doc.id}`, { ...common, enterpriseId: form.enterpriseId });
       const created = await api.post<DocumentDetail>('/documents', {
@@ -136,8 +155,22 @@ export function DocumentFormModal({ opened, onClose, doc, clientId, enterpriseId
             description={can('clients.read') ? 'Deixe "Nenhum" para documentos do cliente (contrato social, procurações…)' : undefined}
             data={enterpriseOptions} searchable
             value={form.enterpriseId ?? (can('clients.read') ? NO_ENTERPRISE : null)}
-            onChange={(v) => set('enterpriseId', v === NO_ENTERPRISE ? null : v)}
+            onChange={(v) => setForm((f) => ({ ...f, enterpriseId: v === NO_ENTERPRISE ? null : v, processId: null, licenseId: null }))}
           />
+        )}
+        {showLinks && (
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <Select
+              label="Processo de licenciamento" clearable searchable placeholder="Nenhum"
+              data={(linkProcessesQ.data?.items ?? []).map((p) => ({ value: p.id, label: p.title }))}
+              value={form.processId} onChange={(v) => set('processId', v)}
+            />
+            <Select
+              label="Licença" clearable searchable placeholder="Nenhuma"
+              data={(linkLicensesQ.data?.items ?? []).map((l) => ({ value: l.id, label: `${l.number}${l.licenseType ? ` (${l.licenseType.acronym})` : ''}` }))}
+              value={form.licenseId} onChange={(v) => set('licenseId', v)}
+            />
+          </SimpleGrid>
         )}
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <Select
@@ -189,7 +222,7 @@ export function DocumentFormModal({ opened, onClose, doc, clientId, enterpriseId
 function emptyForm(): FormState {
   return {
     clientId: null, enterpriseId: null, categoryId: null, title: '', number: '', issuer: '', issuedAt: '', expiresAt: '', dueDate: '',
-    responsibleUserId: null, description: '',
+    responsibleUserId: null, description: '', processId: null, licenseId: null,
   };
 }
 

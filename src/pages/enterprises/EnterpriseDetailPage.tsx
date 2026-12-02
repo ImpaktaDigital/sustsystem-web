@@ -15,6 +15,7 @@ import { formatArea, formatCar, formatDateTime, maskCnae } from '../../lib/masks
 import { formatDocument } from '../../lib/shared';
 import { NotFoundPage } from '../NotFoundPage';
 import { AreasCard } from './AreasCard';
+import { LicensesList, ProcessesList } from '../../licensing/LicensingLists';
 import { DocumentsPanel } from '../../documents/DocumentsPanel';
 import { PhotosPanel } from './PhotosPanel';
 import { PlantsPanel } from '../plants/PlantsPanel';
@@ -132,6 +133,7 @@ export function EnterpriseDetailPage() {
           <Tabs.Tab value="plantas">Plantas{e.counts ? ` (${e.counts.plants})` : ''}</Tabs.Tab>
           <Tabs.Tab value="fotos">Fotos{e.counts ? ` (${e.counts.photos})` : ''}</Tabs.Tab>
           {can('documents.read') && <Tabs.Tab value="documentos">Documentos{e.counts ? ` (${e.counts.documents})` : ''}</Tabs.Tab>}
+          {can('processes.read') && <Tabs.Tab value="licenciamento">Licenciamento{e.counts ? ` (${e.counts.processes})` : ''}</Tabs.Tab>}
           <Tabs.Tab value="equipe">Equipe ({e.assignments?.length ?? 0})</Tabs.Tab>
           {can('audit.read') && <Tabs.Tab value="historico">Histórico</Tabs.Tab>}
         </Tabs.List>
@@ -201,6 +203,14 @@ export function EnterpriseDetailPage() {
         <Tabs.Panel value="plantas"><PlantsPanel enterpriseId={e.id} /></Tabs.Panel>
         <Tabs.Panel value="fotos"><PhotosPanel enterpriseId={e.id} /></Tabs.Panel>
         {can('documents.read') && <Tabs.Panel value="documentos"><DocumentsPanel enterpriseId={e.id} /></Tabs.Panel>}
+        {can('processes.read') && (
+          <Tabs.Panel value="licenciamento">
+            <Stack gap="xl">
+              <div><Title order={4} mb="sm">Processos</Title><ProcessesList scope={{ enterpriseId: e.id }} /></div>
+              <div><Title order={4} mb="sm">Licenças</Title><LicensesList scope={{ enterpriseId: e.id }} /></div>
+            </Stack>
+          </Tabs.Panel>
+        )}
         <Tabs.Panel value="equipe"><TeamPanel enterprise={e} /></Tabs.Panel>
 
         {can('audit.read') && (

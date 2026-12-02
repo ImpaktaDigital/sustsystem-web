@@ -1,5 +1,7 @@
 /** Tipos das respostas da API (espelham o contrato OpenAPI em /docs/openapi.json). */
-import type { DocumentStatus, Permission, Role } from '../lib/shared';
+import type {
+  AgencySphere, DocumentStatus, LicenseStatus, Permission, ProcessEventKind, ProcessStatus, Role, StageStatus,
+} from '../lib/shared';
 
 export type RecordStatus = 'ACTIVE' | 'INACTIVE';
 export type PersonType = 'PF' | 'PJ';
@@ -138,7 +140,7 @@ export interface Enterprise extends Address {
   activities?: Activity[];
   assignments?: Array<{ user: UserSummary }>;
   /** Totais das abas (só no detalhe). */
-  counts?: { plants: number; photos: number; documents: number };
+  counts?: { plants: number; photos: number; documents: number; processes: number };
 }
 
 export interface Member {
@@ -494,6 +496,10 @@ export interface DocumentItem {
   enterprise: { id: string; name: string } | null;
   responsible: PersonRef | null;
   currentFile: DocumentFile | null;
+  process: { id: string; title: string } | null;
+  license: { id: string; number: string } | null;
+  processId: string | null;
+  licenseId: string | null;
 }
 
 export interface DocumentVersion extends DocumentFile {
@@ -521,3 +527,133 @@ export interface DocumentSummary {
 }
 
 export type DocumentSituation = 'pending' | 'review' | 'overdue' | 'expired' | 'expiring';
+
+// ───────────── Parte 7 — Licenciamento ─────────────
+
+export interface Agency {
+  id: string;
+  name: string;
+  acronym: string;
+  sphere: AgencySphere;
+  state: string | null;
+  city: string | null;
+  website: string | null;
+  notes: string | null;
+  status: RecordStatus;
+  processCount?: number;
+  licenseCount?: number;
+}
+
+export interface LicenseType {
+  id: string;
+  name: string;
+  acronym: string;
+  description: string | null;
+  defaultValidityMonths: number | null;
+  renewalNoticeDays: number | null;
+  stageTemplate: string[];
+  sortOrder: number;
+  status: RecordStatus;
+  processCount?: number;
+  licenseCount?: number;
+}
+
+type Ref<K extends string> = { id: string } & Record<K, string>;
+
+export interface ProcessStage {
+  id: string;
+  name: string;
+  sequence: number;
+  status: StageStatus;
+  dueDate: string | null;
+  completedAt: string | null;
+  responsibleUserId: string | null;
+  responsible?: PersonRef | null;
+  notes: string | null;
+}
+
+export interface ProcessEvent {
+  id: string;
+  kind: ProcessEventKind;
+  date: string;
+  protocolNumber: string | null;
+  description: string;
+  responseDueDate: string | null;
+  createdAt: string;
+  createdBy: PersonRef | null;
+}
+
+export interface ProcessItem {
+  id: string;
+  enterpriseId: string;
+  clientId: string;
+  agencyId: string | null;
+  licenseTypeId: string | null;
+  title: string;
+  processNumber: string | null;
+  status: ProcessStatus;
+  openedAt: string | null;
+  filedAt: string | null;
+  deadline: string | null;
+  closedAt: string | null;
+  responsibleUserId: string | null;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+  enterprise: Ref<'name'>;
+  client: { id: string; name: string; tradeName: string | null };
+  agency: { id: string; acronym: string; name: string } | null;
+  licenseType: { id: string; acronym: string; name: string } | null;
+  responsible: PersonRef | null;
+  nextStage: Pick<ProcessStage, 'id' | 'name' | 'dueDate' | 'status'> | null;
+  progress: { done: number; total: number };
+}
+
+export interface LicenseItem {
+  id: string;
+  enterpriseId: string;
+  clientId: string;
+  processId: string | null;
+  licenseTypeId: string | null;
+  agencyId: string | null;
+  number: string;
+  issuedAt: string | null;
+  expiresAt: string | null;
+  renewalNoticeDays: number | null;
+  renewalDueDate: string | null;
+  status: LicenseStatus;
+  notes: string | null;
+  createdAt: string;
+  enterprise: Ref<'name'>;
+  client: { id: string; name: string; tradeName: string | null };
+  agency: { id: string; acronym: string; name: string } | null;
+  licenseType: { id: string; acronym: string; name: string } | null;
+  process: { id: string; title: string; status: ProcessStatus } | null;
+  supersededBy: { id: string; number: string } | null;
+  supersedes: { id: string; number: string } | null;
+}
+
+export interface LicenseDetail extends LicenseItem {
+  createdBy: PersonRef | null;
+  counts: { documents: number };
+}
+
+export interface ProcessDetail extends ProcessItem {
+  createdBy: PersonRef | null;
+  stages: ProcessStage[];
+  events: ProcessEvent[];
+  licenses: Array<Omit<LicenseItem, 'enterprise' | 'client' | 'agency' | 'process' | 'supersededBy' | 'supersedes'>>;
+  counts: { documents: number; pendingDocuments: number };
+}
+
+export interface LicensingSummary {
+  open: number;
+  requirements: number;
+  overdue: number;
+  licensesValid: number;
+  licensesRenewal: number;
+  licensesExpired: number;
+}
+
+export type ProcessSituation = 'open' | 'requirements' | 'overdue' | 'closed';
+export type LicenseSituation = 'valid' | 'renewal' | 'expired' | 'inactive';

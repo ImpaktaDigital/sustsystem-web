@@ -25,6 +25,9 @@ import { BrandingPage } from './pages/settings/BrandingPage';
 import { AreaTypesPage } from './pages/settings/AreaTypesPage';
 import { DocumentCategoriesPage } from './pages/settings/DocumentCategoriesPage';
 import { DocumentsPage } from './pages/documents/DocumentsPage';
+import { LicensingPage } from './pages/licensing/LicensingPage';
+import { ProcessDetailPage } from './pages/licensing/ProcessDetailPage';
+import { LicensingSettingsPage } from './pages/settings/LicensingSettingsPage';
 import { PlantGeneratorPage } from './pages/plants/PlantGeneratorPage';
 import { SurveyDetailPage } from './pages/surveys/SurveyDetailPage';
 import { SurveysPage } from './pages/surveys/SurveysPage';
@@ -88,6 +91,9 @@ export function App() {
         <Route path="levantamentos" element={<Guard permissions={['surveys.review']}><SurveysPage /></Guard>} />
         <Route path="levantamentos/:id" element={<Guard permissions={['surveys.collect']}><SurveyDetailPage /></Guard>} />
         <Route path="documentos" element={<Guard permissions={['documents.read']}><DocumentsPage /></Guard>} />
+        <Route path="licenciamento" element={<Guard permissions={['processes.read']}><LicensingPage /></Guard>} />
+        <Route path="licenciamento/processos/:id" element={<Guard permissions={['processes.read']}><ProcessDetailPage /></Guard>} />
+        <Route path="configuracoes/licenciamento" element={<Guard permissions={['licensing.configure']}><LicensingSettingsPage /></Guard>} />
         <Route path="configuracoes/categorias-de-documento" element={<Guard permissions={['documents.categories']}><DocumentCategoriesPage /></Guard>} />
         <Route path="configuracoes/tipos-de-area" element={<Guard permissions={['area_types.manage']}><AreaTypesPage /></Guard>} />
         <Route path="configuracoes/identidade-visual" element={<Guard permissions={['organization.manage']}><BrandingPage /></Guard>} />

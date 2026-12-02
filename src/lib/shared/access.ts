@@ -51,6 +51,12 @@ export const PERMISSIONS = [
   'documents.review',
   /** Configurar as categorias de documento da organização. */
   'documents.categories',
+  /** Consultar processos de licenciamento e licenças (segue a visibilidade do empreendimento). */
+  'processes.read',
+  /** Abrir e conduzir processos (etapas, trâmites) e registrar licenças. */
+  'processes.write',
+  /** Configurar órgãos ambientais e tipos de licença (com o roteiro de etapas). */
+  'licensing.configure',
   'audit.read',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
@@ -61,11 +67,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'users.read', 'clients.read', 'clients.write',
     'enterprises.read', 'enterprises.read_all', 'enterprises.write', 'enterprises.assign',
     'areas.write', 'area_types.manage', 'plants.issue', 'surveys.collect', 'surveys.review',
-    'documents.read', 'documents.write', 'documents.categories', 'audit.read',
+    'documents.read', 'documents.write', 'documents.categories',
+    'processes.read', 'processes.write', 'licensing.configure', 'audit.read',
   ],
   ENGINEER: ['users.read', 'clients.read', 'enterprises.read', 'enterprises.read_all', 'enterprises.write', 'areas.write', 'areas.validate', 'plants.issue',
-    'surveys.collect', 'surveys.review', 'documents.read', 'documents.write', 'documents.review'],
-  FIELD_TECH: ['enterprises.read', 'areas.write', 'surveys.collect', 'documents.read', 'documents.write'],
+    'surveys.collect', 'surveys.review', 'documents.read', 'documents.write', 'documents.review', 'processes.read', 'processes.write'],
+  FIELD_TECH: ['enterprises.read', 'areas.write', 'surveys.collect', 'documents.read', 'documents.write', 'processes.read'],
   CLIENT: [],
 };
 

@@ -24,6 +24,8 @@ const SITUATIONS: Array<{ value: DocumentSituation | 'all'; label: string; key: 
 interface Props {
   clientId?: string;
   enterpriseId?: string;
+  processId?: string;
+  licenseId?: string;
   /** Mostra cliente/empreendimento de cada documento (lista geral e lista do cliente). */
   showOwner?: 'client' | 'enterprise';
   situation?: DocumentSituation | 'all';
@@ -31,7 +33,7 @@ interface Props {
 }
 
 /** Lista de documentos com filtros de acompanhamento (pendências, revisão, prazos e validade). */
-export function DocumentsPanel({ clientId, enterpriseId, showOwner, situation: controlled, onSituationChange }: Props) {
+export function DocumentsPanel({ clientId, enterpriseId, processId, licenseId, showOwner, situation: controlled, onSituationChange }: Props) {
   const { can } = useAuth();
   const [localSituation, setLocalSituation] = useState<DocumentSituation | 'all'>('all');
   const situation = controlled ?? localSituation;
@@ -44,7 +46,7 @@ export function DocumentsPanel({ clientId, enterpriseId, showOwner, situation: c
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  const scope = { clientId, enterpriseId };
+  const scope = { clientId, enterpriseId, processId, licenseId };
   const summaryQ = useQuery({
     queryKey: ['documents', 'summary', scope],
     queryFn: () => api.get<DocumentSummary>('/documents/summary', scope),
@@ -156,7 +158,7 @@ export function DocumentsPanel({ clientId, enterpriseId, showOwner, situation: c
       </Card>
       {pages > 1 && <Pagination total={pages} value={page} onChange={setPage} size="sm" />}
 
-      <DocumentFormModal opened={creating} onClose={() => setCreating(false)} clientId={clientId} enterpriseId={enterpriseId} onSaved={(d) => setSelected(d.id)} />
+      <DocumentFormModal opened={creating} onClose={() => setCreating(false)} clientId={clientId} enterpriseId={enterpriseId} processId={processId} licenseId={licenseId} onSaved={(d) => setSelected(d.id)} />
       <DocumentDrawer documentId={selected} onClose={() => setSelected(null)} />
     </Stack>
   );

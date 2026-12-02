@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api } from '../api/client';
 import type { AuditLog, Paginated } from '../api/types';
 import { formatDateTime } from '../lib/masks';
+import { PROCESS_EVENT_LABELS, STAGE_STATUS_LABELS, type ProcessEventKind, type StageStatus } from '../lib/shared';
 import { EmptyState, LoadingBlock } from './common';
 
 const ACTION_LABELS: Record<string, string> = {
@@ -34,6 +35,18 @@ const ACTION_LABELS: Record<string, string> = {
   reject: 'Reprovado na revisão',
   archive: 'Arquivado',
   restore: 'Restaurado',
+  delete: 'Excluído',
+  status: 'Situação alterada',
+  stage_add: 'Etapa adicionada',
+  stage_update: 'Etapa atualizada',
+  stage_remove: 'Etapa removida',
+  stages_reorder: 'Etapas reordenadas',
+  event_add: 'Trâmite registrado',
+  event_update: 'Trâmite alterado',
+  event_remove: 'Trâmite removido',
+  license_add: 'Licença registrada',
+  license_remove: 'Licença excluída',
+  superseded: 'Substituída por renovação',
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -43,7 +56,9 @@ const FIELD_LABELS: Record<string, string> = {
   totalAreaM2: 'área total', builtAreaM2: 'área construída', carNumber: 'CAR', activities: 'atividades',
   mainCnae: 'CNAE principal', secondaryCnaes: 'CNAEs secundários',
   title: 'título', description: 'observações', issuer: 'emissor', issuedAt: 'emissão', expiresAt: 'validade', dueDate: 'prazo',
-  categoryId: 'categoria', enterpriseId: 'empreendimento',
+  categoryId: 'categoria', enterpriseId: 'empreendimento', processId: 'processo', licenseId: 'licença',
+  licenseTypeId: 'tipo de licença', agencyId: 'órgão', processNumber: 'número do processo', openedAt: 'abertura', filedAt: 'protocolo',
+  deadline: 'prazo', renewalNoticeDays: 'antecedência de renovação', status: 'situação',
 };
 
 function describe(log: AuditLog) {
@@ -54,6 +69,14 @@ function describe(log: AuditLog) {
   }
   if (log.action === 'areas_export') return `${String(d.format).toUpperCase()} — versões ${d.source === 'validated' ? 'validadas' : 'atuais'} (${d.count} área(s))`;
   if (log.action === 'survey_approve') return `${String(d.name)} — ${d.areas} área(s), ${d.elements} elemento(s)`;
+  if (log.action === 'status') return `${String(d.from)} → ${String(d.to)}`;
+  if (log.action === 'stage_update' && d.to) {
+    return `${String(d.name)}: ${STAGE_STATUS_LABELS[d.from as StageStatus] ?? d.from} → ${STAGE_STATUS_LABELS[d.to as StageStatus] ?? d.to}`;
+  }
+  if (log.action.startsWith('event_')) {
+    const kind = PROCESS_EVENT_LABELS[d.kind as ProcessEventKind] ?? '';
+    return `${kind}${d.protocolNumber ? ` nº ${String(d.protocolNumber)}` : ''}`;
+  }
   if (log.entityType === 'document') {
     if (log.action === 'upload') return `Versão ${d.version} — ${String(d.fileName)}`;
     if (log.action === 'approve') return `Versão ${d.version}`;
