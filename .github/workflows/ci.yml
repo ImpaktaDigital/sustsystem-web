@@ -6,7 +6,8 @@ on:
   pull_request:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # PRs pelo número; push pelo branch — a execução de um PR (mesmo mesclado em seguida) não cancela a do main
+  group: ci-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: true
 
 jobs:
