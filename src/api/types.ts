@@ -1,6 +1,7 @@
 /** Tipos das respostas da API (espelham o contrato OpenAPI em /docs/openapi.json). */
 import type {
-  AgencySphere, DocumentStatus, LicenseStatus, Permission, ProcessEventKind, ProcessStatus, Role, StageStatus,
+  AgencySphere, DeadlineSource, DocumentStatus, LicenseStatus, NotificationCategory, NotificationSeverity, Permission, ProcessEventKind,
+  ProcessStatus, Role, StageStatus, TaskPriority, TaskStatus,
 } from '../lib/shared';
 
 export type RecordStatus = 'ACTIVE' | 'INACTIVE';
@@ -707,3 +708,94 @@ export interface LicensingSummary {
 
 export type ProcessSituation = 'open' | 'requirements' | 'overdue' | 'closed';
 export type LicenseSituation = 'valid' | 'renewal' | 'expired' | 'inactive';
+
+// ───────────── Parte 8 — Tarefas, agenda e notificações ─────────────
+
+export type { DeadlineSource, NotificationCategory, NotificationSeverity, TaskPriority, TaskStatus } from '../lib/shared';
+
+export interface AppNotification {
+  id: string;
+  category: NotificationCategory;
+  severity: NotificationSeverity;
+  title: string;
+  body: string | null;
+  link: string | null;
+  sourceType: string;
+  sourceId: string | null;
+  dueDate: string | null;
+  readAt: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  actor: PersonRef | null;
+}
+
+export interface NotificationPage extends Paginated<AppNotification> {
+  unread: number;
+}
+
+export interface NotificationPreferences {
+  emailDigest: boolean;
+  mutedCategories: NotificationCategory[];
+  lastDigestAt: string | null;
+}
+
+export interface AgendaItem {
+  source: DeadlineSource;
+  sourceType: string;
+  sourceId: string;
+  date: string;
+  title: string;
+  context: string | null;
+  link: string;
+  enterpriseId: string | null;
+  clientId: string | null;
+  daysLeft: number;
+  mine: boolean;
+}
+
+export interface Agenda {
+  from: string;
+  to: string;
+  today: string;
+  items: AgendaItem[];
+  counts: { overdue: number; today: number; week: number };
+}
+
+export type TaskSituation = 'open' | 'overdue' | 'today' | 'week' | 'done' | 'all';
+
+export interface Task {
+  id: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  dueDate: string | null;
+  assigneeId: string | null;
+  clientId: string | null;
+  enterpriseId: string | null;
+  processId: string | null;
+  documentId: string | null;
+  completedAt: string | null;
+  createdById: string | null;
+  createdAt: string;
+  updatedAt: string;
+  assignee: PersonRef | null;
+  createdBy: PersonRef | null;
+  completedBy: PersonRef | null;
+  client: PersonRef | null;
+  enterprise: PersonRef | null;
+  process: { id: string; title: string; processNumber: string | null } | null;
+  document: { id: string; title: string } | null;
+}
+
+export interface TaskCounts {
+  open: number;
+  overdue: number;
+  today: number;
+  week: number;
+  mine: number;
+}
+
+export interface TaskPage extends Paginated<Task> {
+  counts: TaskCounts;
+}

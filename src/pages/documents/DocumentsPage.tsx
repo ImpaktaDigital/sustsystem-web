@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { DocumentSituation } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { PageHeader } from '../../components/common';
+import { DocumentDrawer } from '../../documents/DocumentDrawer';
 import { DocumentsPanel } from '../../documents/DocumentsPanel';
 
 const VALID: ReadonlyArray<DocumentSituation> = ['pending', 'review', 'overdue', 'expired', 'expiring'];
@@ -22,6 +23,11 @@ export function DocumentsPage() {
         showOwner={can('clients.read') ? 'client' : 'enterprise'}
         situation={situation}
         onSituationChange={(s) => setParams(s === 'all' ? {} : { situacao: s }, { replace: true })}
+      />
+      {/* Link direto (notificações, agenda, tarefas): ?documento=<id> */}
+      <DocumentDrawer
+        documentId={params.get('documento')}
+        onClose={() => { const p = new URLSearchParams(params); p.delete('documento'); setParams(p, { replace: true }); }}
       />
     </>
   );
