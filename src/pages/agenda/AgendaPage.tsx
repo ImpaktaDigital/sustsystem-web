@@ -13,6 +13,7 @@ import { TaskModal } from '../tasks/TaskModal';
 const SOURCE_COLORS: Record<DeadlineSource, string> = {
   license_renewal: 'grape', license_expiry: 'grape', document_expiry: 'cyan', document_due: 'cyan',
   process_deadline: 'indigo', stage_due: 'indigo', agency_request: 'orange', task_due: 'teal',
+  receivable_due: 'green', payable_due: 'red', client_fee_due: 'yellow',
 };
 
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];

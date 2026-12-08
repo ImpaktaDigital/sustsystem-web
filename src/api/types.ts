@@ -1,7 +1,7 @@
 /** Tipos das respostas da API (espelham o contrato OpenAPI em /docs/openapi.json). */
 import type {
   AgencySphere, DeadlineSource, DocumentStatus, LicenseStatus, NotificationCategory, NotificationSeverity, Permission, ProcessEventKind,
-  ProcessStatus, Role, StageStatus, TaskPriority, TaskStatus,
+  ProcessStatus, Role, StageStatus, TaskPriority, TaskStatus, FinanceFlow as Flow, InstallmentStatus as InstStatus, PaymentMethod as Method,
 } from '../lib/shared';
 
 export type RecordStatus = 'ACTIVE' | 'INACTIVE';
@@ -799,3 +799,84 @@ export interface TaskCounts {
 export interface TaskPage extends Paginated<Task> {
   counts: TaskCounts;
 }
+
+// ───────────── Fase 8C — Financeiro ─────────────
+
+export type { FinanceFlow, InstallmentStatus, PaymentMethod } from '../lib/shared';
+
+export interface FinanceCategory {
+  id: string;
+  flow: Flow;
+  name: string;
+  sortOrder: number;
+  status: RecordStatus;
+  entryCount?: number;
+}
+
+export interface FinanceInstallment {
+  id: string;
+  entryId: string;
+  number: number;
+  dueDate: string;
+  amount: number;
+  status: InstStatus;
+  paidAt: string | null;
+  paidAmount: number | null;
+  method: Method | null;
+  notes: string | null;
+  overdue: boolean;
+  settledAt: string | null;
+  settledBy: PersonRef | null;
+}
+
+export interface FinanceEntry {
+  id: string;
+  flow: Flow;
+  categoryId: string;
+  description: string;
+  clientId: string | null;
+  enterpriseId: string | null;
+  processId: string | null;
+  licenseId: string | null;
+  agencyId: string | null;
+  counterparty: string | null;
+  reference: string | null;
+  totalAmount: number;
+  notes: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  category: PersonRef;
+  client: { id: string; name: string; tradeName: string | null } | null;
+  enterprise: PersonRef | null;
+  process: { id: string; title: string; processNumber: string | null } | null;
+  license: { id: string; number: string } | null;
+  agency: { id: string; acronym: string; name: string } | null;
+  createdBy: PersonRef | null;
+  installments: FinanceInstallment[];
+  progress: { count: number; paidCount: number; paidAmount: number; openAmount: number; overdueAmount: number; nextDue: string | null };
+}
+
+export interface InstallmentRow extends FinanceInstallment {
+  entry: {
+    id: string; flow: Flow; description: string; reference: string | null; counterparty: string | null; totalAmount: number; installmentCount: number;
+    category: PersonRef; client: { id: string; name: string; tradeName: string | null } | null; enterprise: PersonRef | null;
+    agency: { id: string; acronym: string } | null; process: { id: string; title: string } | null;
+  };
+}
+
+export interface InstallmentPage extends Paginated<InstallmentRow> {
+  totals: { amount: number; paidAmount: number };
+}
+
+export interface MoneyCount { amount: number; count: number }
+export interface FlowSummary { open: MoneyCount; overdue: MoneyCount; dueThisMonth: MoneyCount; settledThisMonth: MoneyCount; next7: MoneyCount }
+export type FinanceSummary = Record<Flow, FlowSummary> & { month: string; balance: number };
+
+export interface CashflowMonth {
+  month: string;
+  received: number; paid: number;
+  receivableForecast: number; payableForecast: number;
+  receivableLate: number; payableLate: number;
+  net: number; cumulative: number;
+}
+export interface Cashflow { current: string; months: CashflowMonth[] }
