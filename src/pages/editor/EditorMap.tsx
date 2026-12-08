@@ -1,13 +1,25 @@
 import { Checkbox, SegmentedControl } from '@mantine/core';
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type Marker } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
-import type { Area, PolygonGeometry } from '../../api/types';
+import type { Area, LineStyle, PolygonGeometry } from '../../api/types';
 import { centroid, edgesOf, formatHa, formatM2, formatMeters, polygonMetrics, segment, type LngLat } from '../../lib/geodesy';
 import { BASEMAPS, BRAZIL_CENTER, buildStyle } from '../../map/basemaps';
 import { autoBasemap } from '../../plants/layout';
 import { symbolSvg, type SymbolShape } from '../../lib/symbols';
+import { dashPattern } from '../../lib/lineStyles';
 
-export type EditorMode = 'view' | 'draw' | 'edit' | 'measure' | 'place';
+export type EditorMode = 'view' | 'draw' | 'edit' | 'measure' | 'place' | 'line';
+
+export interface LineFeature {
+  id: string;
+  name: string;
+  coordinates: LngLat[];
+  color: string;
+  style: LineStyle;
+  width: number;
+}
+
+const LINE_STYLES: LineStyle[] = ['SOLID', 'DASHED', 'DOTTED', 'DASH_DOT'];
 
 export interface ElementMarker {
   id: string;
@@ -52,6 +64,17 @@ interface Props {
   onMoveElement: (id: string, point: LngLat) => void;
   /** Clique no mapa no modo "posicionar elemento". */
   onPlace: (point: LngLat) => void;
+  /** Linhas do empreendimento (a selecionada aparece como rascunho, com os pontos). */
+  lines: LineFeature[];
+  selectedLineId: string | null;
+  /** Pontos da linha nova ou selecionada. */
+  linePoints: LngLat[];
+  lineEditable: boolean;
+  onSelectLine: (id: string) => void;
+  /** Clique no mapa no modo "linha". */
+  onLinePoint: (point: LngLat) => void;
+  onMoveLinePoint: (index: number, point: LngLat) => void;
+  onFinishLine: () => void;
 }
 
 const DRAFT_COLOR = '#f97316';
@@ -103,9 +126,21 @@ export function EditorMap(props: Props) {
 
     m.on('load', () => {
       const empty = fc([]);
-      ['areas', 'ghost', 'draft', 'rubber', 'measure', 'vertex-dots'].forEach((id) => m.addSource(id, { type: 'geojson', data: empty }));
+      ['areas', 'ghost', 'draft', 'rubber', 'measure', 'vertex-dots', 'lines', 'line-draft'].forEach((id) => m.addSource(id, { type: 'geojson', data: empty }));
       m.addLayer({ id: 'areas-fill', type: 'fill', source: 'areas', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['get', 'selected'], 0.38, 0.22] } });
       m.addLayer({ id: 'areas-line', type: 'line', source: 'areas', paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['get', 'selected'], 3.5, 2] } });
+      // Linhas: uma camada por traço (o padrão do traço não varia por feição no MapLibre)
+      m.addLayer({ id: 'lines-casing', type: 'line', source: 'lines', layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#ffffff', 'line-opacity': 0.55, 'line-width': ['+', ['get', 'width'], 2] } });
+      LINE_STYLES.forEach((style) => {
+        const dash = dashPattern(style);
+        m.addLayer({
+          id: `lines-${style}`, type: 'line', source: 'lines', filter: ['==', ['get', 'style'], style],
+          paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'], ...(dash.length ? { 'line-dasharray': dash } : {}) },
+        });
+      });
+      m.addLayer({ id: 'lines-hit', type: 'line', source: 'lines', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 12 } });
+      m.addLayer({ id: 'line-draft-casing', type: 'line', source: 'line-draft', paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.75 } });
+      m.addLayer({ id: 'line-draft', type: 'line', source: 'line-draft', paint: { 'line-color': DRAFT_COLOR, 'line-width': 3 } });
       m.addLayer({ id: 'ghost-line', type: 'line', source: 'ghost', paint: { 'line-color': '#ffffff', 'line-width': 2.5, 'line-dasharray': [2, 2] } });
       m.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': DRAFT_COLOR, 'fill-opacity': 0.25 } });
       m.addLayer({ id: 'draft-casing', type: 'line', source: 'draft', paint: { 'line-color': '#ffffff', 'line-width': 5, 'line-opacity': 0.7 } });
@@ -131,8 +166,18 @@ export function EditorMap(props: Props) {
         return;
       }
       if (p.mode === 'measure') return p.onMeasureAdd(point);
+      if (p.mode === 'line') {
+        const last = p.linePoints[p.linePoints.length - 1];
+        if (last) {
+          const px = m.project(last);
+          if (Math.hypot(px.x - e.point.x, px.y - e.point.y) < 5) return;
+        }
+        return p.onLinePoint(point);
+      }
       if (p.mode === 'place') return p.onPlace(point);
       if (p.mode === 'edit') return p.onSelectVertex(null);
+      const lineHit = m.queryRenderedFeatures(e.point, { layers: ['lines-hit'] })[0];
+      if (lineHit?.properties?.id) return p.onSelectLine(lineHit.properties.id as string);
       const hit = m.queryRenderedFeatures(e.point, { layers: ['areas-fill'] })[0];
       p.onSelectArea((hit?.properties?.id as string) ?? null);
     });
@@ -140,6 +185,9 @@ export function EditorMap(props: Props) {
       if (latest.current.mode === 'draw') {
         e.preventDefault();
         latest.current.onCloseRing();
+      } else if (latest.current.mode === 'line') {
+        e.preventDefault();
+        latest.current.onFinishLine();
       }
     });
 
@@ -152,7 +200,7 @@ export function EditorMap(props: Props) {
         p.onCursor(cursorRef.current);
         updateRubber(m, p, cursorRef.current, measures.current);
         if (p.mode === 'view') {
-          const over = m.getLayer('areas-fill') && m.queryRenderedFeatures(e.point, { layers: ['areas-fill'] }).length > 0;
+          const over = m.getLayer('areas-fill') && m.queryRenderedFeatures(e.point, { layers: ['areas-fill', 'lines-hit'] }).length > 0;
           m.getCanvas().style.cursor = over ? 'pointer' : '';
         }
       });
@@ -184,7 +232,7 @@ export function EditorMap(props: Props) {
   // ── Cursor conforme o modo ──
   useEffect(() => {
     const m = map.current;
-    if (m) m.getCanvas().style.cursor = props.mode === 'draw' || props.mode === 'measure' || props.mode === 'place' ? 'crosshair' : '';
+    if (m) m.getCanvas().style.cursor = props.mode === 'draw' || props.mode === 'measure' || props.mode === 'place' || props.mode === 'line' ? 'crosshair' : '';
   }, [props.mode]);
 
   // ── Áreas ──
@@ -200,6 +248,54 @@ export function EditorMap(props: Props) {
       }));
     (m.getSource('areas') as GeoJSONSource).setData(fc(features));
   }, [props.areas, props.editingAreaId, props.selectedAreaId, ready]);
+
+  // ── Linhas ──
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const editingId = props.linePoints.length ? props.selectedLineId : null;
+    const features = props.lines
+      .filter((l) => l.id !== editingId && l.coordinates.length >= 2)
+      .map((l) => ({
+        type: 'Feature' as const,
+        geometry: { type: 'LineString' as const, coordinates: l.coordinates },
+        properties: { id: l.id, color: l.color, style: l.style, width: l.width },
+      }));
+    (m.getSource('lines') as GeoJSONSource).setData(fc(features));
+  }, [props.lines, props.selectedLineId, props.linePoints.length, ready]);
+
+  // ── Linha nova/selecionada: traço, pontos arrastáveis e medida de cada trecho ──
+  const lineMarkers = useRef<Marker[]>([]);
+  const lineLabels = useRef<Marker[]>([]);
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    lineMarkers.current.forEach((mk) => mk.remove());
+    lineMarkers.current = [];
+    const pts = props.linePoints;
+    setLineDraft(m, pts);
+    drawLineLabels(m, lineLabels, showMeasures ? pts : []);
+    pts.forEach((coord, i) => {
+      const el = document.createElement('div');
+      el.className = 'vx vx-line';
+      el.textContent = String(i + 1);
+      el.title = i === 0 ? 'Ponto inicial' : i === pts.length - 1 ? 'Ponto final' : `Ponto ${i + 1}`;
+      const mk = new maplibregl.Marker({ element: el, draggable: props.lineEditable }).setLngLat(coord).addTo(m);
+      el.addEventListener('click', (ev) => ev.stopPropagation());
+      mk.on('drag', () => {
+        const ll = mk.getLngLat();
+        const preview = latest.current.linePoints.map((c, j) => (j === i ? ([ll.lng, ll.lat] as LngLat) : c));
+        setLineDraft(m, preview);
+        drawLineLabels(m, lineLabels, measures.current.show ? preview : []);
+      });
+      mk.on('dragend', () => {
+        const ll = mk.getLngLat();
+        latest.current.onMoveLinePoint(i, [ll.lng, ll.lat]);
+      });
+      lineMarkers.current.push(mk);
+    });
+    updateRubber(m, props, cursorRef.current, measures.current);
+  }, [props.linePoints, props.lineEditable, showMeasures, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Versão para comparação ──
   useEffect(() => {
@@ -335,7 +431,7 @@ export function EditorMap(props: Props) {
       let dragged = false;
       wrapper.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        if (!dragged && latest.current.mode !== 'draw' && latest.current.mode !== 'measure') latest.current.onSelectElement(el.id);
+        if (!dragged && latest.current.mode !== 'draw' && latest.current.mode !== 'measure' && latest.current.mode !== 'line') latest.current.onSelectElement(el.id);
       });
       mk.on('dragstart', () => (dragged = true));
       mk.on('dragend', () => {
@@ -425,9 +521,10 @@ function drawMeasures(m: MlMap, layer: MeasureLayer, ring: LngLat[], closed: boo
 function updateRubber(m: MlMap, p: Props, cursor: LngLat | null, layer: MeasureLayer) {
   const source = m.getSource('rubber') as GeoJSONSource | undefined;
   if (!source) return;
-  const active = p.mode === 'draw' && !p.closed && !!cursor && p.ring.length > 0;
-  if (active && layer.show) {
-    const last = p.ring[p.ring.length - 1];
+  const lineMode = p.mode === 'line' && p.linePoints.length > 0;
+  const active = (p.mode === 'draw' && !p.closed && p.ring.length > 0) || lineMode ? !!cursor : false;
+  if (active && layer.show && cursor) {
+    const last = lineMode ? p.linePoints[p.linePoints.length - 1] : p.ring[p.ring.length - 1];
     const text = formatMeters(segment(last, cursor).distanceM);
     if (!layer.rubber) layer.rubber = new maplibregl.Marker({ element: label('mx-rubber', text), anchor: 'bottom-left', offset: [12, -6] }).setLngLat(cursor).addTo(m);
     else { layer.rubber.setLngLat(cursor); layer.rubber.getElement().textContent = text; }
@@ -436,6 +533,32 @@ function updateRubber(m: MlMap, p: Props, cursor: LngLat | null, layer: MeasureL
     layer.rubber = null;
   }
   if (!active || !cursor) return source.setData(fc([]));
+  if (lineMode) {
+    source.setData(fc([{ type: 'Feature', geometry: { type: 'LineString', coordinates: [p.linePoints[p.linePoints.length - 1], cursor] }, properties: {} }]));
+    return;
+  }
   const coords = p.ring.length >= 2 ? [p.ring[p.ring.length - 1], cursor, p.ring[0]] : [p.ring[0], cursor];
   source.setData(fc([{ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} }]));
+}
+
+function setLineDraft(m: MlMap, points: LngLat[]) {
+  const source = m.getSource('line-draft') as GeoJSONSource | undefined;
+  if (!source) return;
+  source.setData(fc(points.length >= 2 ? [{ type: 'Feature', geometry: { type: 'LineString', coordinates: points }, properties: {} }] : []));
+}
+
+/** Comprimento de cada trecho da linha em edição, no ponto médio. */
+function drawLineLabels(m: MlMap, ref: { current: Marker[] }, points: LngLat[]) {
+  const edges = edgesOf(points, false);
+  if (ref.current.length !== edges.length) {
+    ref.current.forEach((mk) => mk.remove());
+    ref.current = edges.map((e) => new maplibregl.Marker({ element: label('mx-edge', formatMeters(e.lengthM)), offset: [0, 14] }).setLngLat(e.mid).addTo(m));
+    return;
+  }
+  edges.forEach((e, i) => {
+    ref.current[i].setLngLat(e.mid);
+    const el = ref.current[i].getElement();
+    const html = formatMeters(e.lengthM);
+    if (el.innerHTML !== html) el.innerHTML = html;
+  });
 }

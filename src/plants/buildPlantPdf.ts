@@ -1,5 +1,6 @@
 import { clip, degrees, endPath, PDFDocument, PDFFont, PDFImage, PDFPage, popGraphicsState, pushGraphicsState, rectangle, rgb, StandardFonts, type RGB } from 'pdf-lib';
-import type { PlantKind, PlantSnapshotArea, PlantSnapshotElement, SideLabels } from '../api/types';
+import type { LineStyle, PlantKind, PlantSnapshotArea, PlantSnapshotElement, PlantSnapshotLine, SideLabels } from '../api/types';
+import { dashPattern } from '../lib/lineStyles';
 import { formatHa, segment, type LngLat } from '../lib/geodesy';
 import { fromUtm, toDms, toUtm } from '../lib/crs';
 import { codeFontSize, shapePath, textOffsetY } from '../lib/symbols';
@@ -33,6 +34,8 @@ export interface PlantSpec {
   versionSource: 'validated' | 'current';
   areas: PlantSnapshotArea[];
   elements: PlantSnapshotElement[];
+  /** Linhas (divisas, cercas, redes, transectos...). */
+  lines: PlantSnapshotLine[];
   /** Prévia (não emitida): marca d'água e "PRÉVIA" no campo de revisão. */
   draft: boolean;
 }
@@ -389,6 +392,32 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
         c.label(`${prefix(i)}${j + 1}`, lx, ly, fsBase - 1, { bold: true, align: dx < 0 ? 'right' : 'left' });
       });
     });
+    // Linhas: contorno branco + traço do tipo; rótulo com o comprimento ao longo do maior trecho
+    for (const l of [...spec.lines].sort((a, b) => a.sortOrder - b.sortOrder)) {
+      if (l.coordinates.length < 2) continue;
+      const pts = l.coordinates.map((p) => proj.project(p));
+      const d = `M ${pts.map((p) => p.map((v) => v.toFixed(3)).join(' ')).join(' L ')}`;
+      const w = lineWidthMm(l.width);
+      c.path(d, { stroke: WHITE, width: w + 0.5, strokeOpacity: 0.7 });
+      c.path(d, { stroke: hex(l.color), width: w, dash: pdfDash(l.style, w) });
+      let best = 0;
+      let bestLen = -1;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+        if (len > bestLen) { bestLen = len; best = i; }
+      }
+      const [x1, y1] = pts[best];
+      const [x2, y2] = pts[best + 1];
+      let angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+      if (angle > 90) angle -= 180;
+      if (angle < -90) angle += 180;
+      const text = spec.kind === 'DELIMITATION' ? `${l.name} — ${nf(l.lengthM)} m` : l.name;
+      if (bestLen > c.width(text, fsBase - 1) + 2) {
+        const rad = (angle * Math.PI) / 180;
+        const off = w / 2 + 1.4;
+        c.alignedLabel(text, (x1 + x2) / 2 + Math.sin(rad) * off, (y1 + y2) / 2 - Math.cos(rad) * off, angle, fsBase - 1);
+      }
+    }
     // Elementos pontuais
     const symMm = spec.sheetSize === 'A4' ? 4 : spec.sheetSize === 'A3' ? 4.5 : 5.5;
     for (const e of spec.elements) {
@@ -491,22 +520,32 @@ function drawSideLabels(c: Canvas, a: PlantSnapshotArea, proj: ReturnType<typeof
   });
 }
 
+/** Espessura da linha na planta (mm) a partir da espessura no mapa (px). */
+const lineWidthMm = (px: number) => 0.15 + px * 0.12;
+/** Traço no PDF (mm), proporcional à espessura e legível na impressão. */
+const pdfDash = (style: LineStyle, widthMm: number) => {
+  const pattern = dashPattern(style);
+  return pattern.length ? pattern.map((d) => d * Math.max(widthMm, 0.4) * 1.6) : undefined;
+};
+
 function legendItems(spec: PlantSpec, areas: PlantSnapshotArea[]) {
   const types = new Map<string, string>();
   areas.forEach((a) => types.set(a.typeName, a.color));
   const elTypes = new Map<string, PlantSnapshotElement>();
   [...spec.elements].sort((a, b) => a.sortOrder - b.sortOrder).forEach((e) => elTypes.set(e.typeId, e));
-  return { types: [...types.entries()], elements: [...elTypes.values()] };
+  const lnTypes = new Map<string, PlantSnapshotLine>();
+  [...spec.lines].sort((a, b) => a.sortOrder - b.sortOrder).forEach((l) => lnTypes.set(l.typeId, l));
+  return { types: [...types.entries()], elements: [...elTypes.values()], lines: [...lnTypes.values()] };
 }
 
 function legendHeight(spec: PlantSpec, areas: PlantSnapshotArea[]) {
-  const { types, elements } = legendItems(spec, areas);
+  const { types, elements, lines } = legendItems(spec, areas);
   const extra = (spec.kind === 'LOCATION' ? 1 : 0) + (spec.kind === 'DELIMITATION' && areas.some((a) => a.vertexTable) ? 1 : 0);
-  return 6 + (types.length + elements.length + extra) * 4.2 + 1;
+  return 6 + (types.length + elements.length + lines.length + extra) * 4.2 + 1;
 }
 
 function drawLegend(c: Canvas, spec: PlantSpec, areas: PlantSnapshotArea[], x: number, y: number, w: number, fs: number) {
-  const { types, elements } = legendItems(spec, areas);
+  const { types, elements, lines } = legendItems(spec, areas);
   c.text('LEGENDA', x, y, fs + 1, { bold: true });
   let cy = y + 6;
   for (const [name, color] of types) {
@@ -518,6 +557,12 @@ function drawLegend(c: Canvas, spec: PlantSpec, areas: PlantSnapshotArea[], x: n
   for (const e of elements) {
     c.symbol(e.shape, e.color, e.code, x + 3, cy + 1.3, 3.8);
     c.text(e.typeName, x + 8, cy + 0.3, fs, { maxWidth: w - 8 });
+    cy += 4.2;
+  }
+  for (const l of lines) {
+    const lw = lineWidthMm(l.width);
+    c.path(`M ${x} ${cy + 1.3} L ${x + 6} ${cy + 1.3}`, { stroke: hex(l.color), width: lw, dash: pdfDash(l.style, lw) });
+    c.text(l.typeName, x + 8, cy + 0.3, fs, { maxWidth: w - 8 });
     cy += 4.2;
   }
   if (spec.kind === 'DELIMITATION' && areas.some((a) => a.vertexTable)) {
@@ -548,7 +593,7 @@ function drawPointCoords(c: Canvas, spec: PlantSpec, point: LngLat, x: number, y
 function notes(spec: PlantSpec, areas: PlantSnapshotArea[]) {
   const list = [
     `Sistema de referência: SIRGAS 2000 / UTM zona ${spec.zone}${spec.hemisphere} (EPSG:${spec.epsg}). Coordenadas planas UTM.`,
-    'Áreas, perímetros, lados e azimutes calculados no elipsoide (geodésicos).',
+    `Áreas, perímetros, lados${spec.lines.length ? ', comprimentos de linhas' : ''} e azimutes calculados no elipsoide (geodésicos).`,
     ...(spec.sideLabels !== 'none' ? ['Cotas em metros: comprimento de cada lado.'] : []),
     `Imagem de fundo: ${spec.basemap === 'satellite' ? 'Esri World Imagery (data de captura variável)' : '© colaboradores do OpenStreetMap'}.`,
   ];

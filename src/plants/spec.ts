@@ -26,6 +26,7 @@ export function specFromRecord(p: PlantRecord, logo: PlantSpec['logo']): PlantSp
     versionSource: p.snapshot.versionSource,
     areas: p.snapshot.areas,
     elements: p.snapshot.elements,
+    lines: p.snapshot.lines ?? [],
     draft: false,
   };
 }

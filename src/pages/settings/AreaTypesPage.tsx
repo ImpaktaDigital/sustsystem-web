@@ -1,5 +1,6 @@
 import { ActionIcon, Button, Card, ColorInput, Group, Menu, Modal, NumberInput, Stack, Table, Tabs, Text, Textarea, TextInput } from '@mantine/core';
 import { ElementTypesSection } from './ElementTypesSection';
+import { LineTypesSection } from './LineTypesSection';
 import { IconDots, IconPencil, IconPlus, IconToggleLeft, IconToggleRight } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -73,15 +74,17 @@ export function AreaTypesPage() {
   return (
     <>
       <PageHeader
-        title="Tipos de área e símbolos"
-        description="Categorias do editor geográfico: tipos de área (camadas e cores) e tipos de elemento pontual (símbolos). Ambos aparecem na legenda da planta."
+        title="Tipos de área, símbolos e linhas"
+        description="Categorias do editor geográfico: tipos de área (camadas e cores), tipos de elemento pontual (símbolos) e tipos de linha (cercas, estradas, redes, transectos). Todos aparecem na legenda da planta."
       />
       <Tabs defaultValue="areas" keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="areas">Tipos de área</Tabs.Tab>
           <Tabs.Tab value="elements">Elementos pontuais</Tabs.Tab>
+          <Tabs.Tab value="lines">Linhas</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="elements"><ElementTypesSection /></Tabs.Panel>
+        <Tabs.Panel value="lines"><LineTypesSection /></Tabs.Panel>
         <Tabs.Panel value="areas">
       <Group justify="flex-end" mb="sm">
         <Button leftSection={<IconPlus size={16} />} onClick={() => { setEditing(null); setOpen(true); }}>Novo tipo</Button>

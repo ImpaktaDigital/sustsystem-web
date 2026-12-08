@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import {
-  ENTERPRISE_TYPE_LABELS, SOURCE_METHOD_LABELS, SURVEY_STATUS_LABELS, type AreaType, type Client, type ElementType, type Enterprise,
+  ENTERPRISE_TYPE_LABELS, SOURCE_METHOD_LABELS, SURVEY_STATUS_LABELS, type AreaType, type Client, type ElementType, type Enterprise, type LineType,
   type EnterpriseType, type Paginated, type SurveyDetail, type SurveyFeature,
 } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
@@ -22,6 +22,7 @@ import { formatDateTime, maskCpfCnpj } from '../../lib/masks';
 import { formatDocument, isValidDocument, onlyDigits } from '../../lib/shared';
 import { MapView, type MapPoint } from '../../map/MapView';
 import { SymbolIcon } from '../editor/ElementPanel';
+import { LineSample } from '../../components/LineSample';
 import { NotFoundPage } from '../NotFoundPage';
 import { SURVEY_STATUS_COLORS } from './SurveysPage';
 
@@ -161,6 +162,7 @@ export function SurveyDetailPage() {
   const { data: survey, isLoading, error } = useQuery({ queryKey: ['survey', id], queryFn: () => api.get<SurveyDetail>(`/surveys/${id}`) });
   const areaTypes = useQuery({ queryKey: ['area-types'], queryFn: () => api.get<AreaType[]>('/area-types') });
   const elementTypes = useQuery({ queryKey: ['element-types'], queryFn: () => api.get<ElementType[]>('/element-types') });
+  const lineTypes = useQuery({ queryKey: ['line-types'], queryFn: () => api.get<LineType[]>('/line-types') });
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [targetId, setTargetId] = useState<string | null>(null);
   const [targetLabel, setTargetLabel] = useState<string | null>(null);
@@ -182,6 +184,9 @@ export function SurveyDetailPage() {
   const points = useMemo<MapPoint[]>(() => (survey?.features ?? []).filter((f) => f.kind === 'ELEMENT').map((f) => ({
     id: f.id, longitude: (f.geometry.coordinates as number[])[0], latitude: (f.geometry.coordinates as number[])[1], title: f.name, subtitle: f.specification ?? undefined,
   })), [survey]);
+  const surveyLines = useMemo(() => (survey?.features ?? []).filter((f) => f.kind === 'LINE').map((f) => ({
+    id: f.id, coordinates: f.geometry.coordinates as number[][], color: lineTypes.data?.find((t) => t.id === decisions[f.id]?.typeId)?.color ?? '#f97316',
+  })), [survey, decisions, lineTypes.data]);
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['survey', id] });
@@ -195,7 +200,7 @@ export function SurveyDetailPage() {
       reviewNotes: reviewNotes.trim() || undefined,
       features: survey!.features.map((f) => ({ id: f.id, include: !!decisions[f.id]?.include, typeId: decisions[f.id]?.typeId ?? undefined, name: decisions[f.id]?.name?.trim() || undefined })),
     }),
-    onSuccess: () => { refresh(); queryClient.invalidateQueries({ queryKey: ['areas'] }); queryClient.invalidateQueries({ queryKey: ['enterprise'] }); notifySuccess('Levantamento aprovado: áreas e elementos criados no empreendimento'); },
+    onSuccess: () => { refresh(); queryClient.invalidateQueries({ queryKey: ['areas'] }); queryClient.invalidateQueries({ queryKey: ['enterprise'] }); queryClient.invalidateQueries({ queryKey: ['lines'] }); notifySuccess('Levantamento aprovado: áreas, elementos e linhas criados no empreendimento'); },
     onError: (e) => notifyError(e),
   });
 
@@ -260,7 +265,7 @@ export function SurveyDetailPage() {
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack>
             <Card withBorder padding="sm">
-              <MapView height={420} initialBasemap="auto" polygons={polygons} points={points} />
+              <MapView height={420} initialBasemap="auto" polygons={polygons} lines={surveyLines} points={points} />
             </Card>
 
             <Card withBorder padding={0}>
@@ -273,7 +278,7 @@ export function SurveyDetailPage() {
                   <Table.Tbody>
                     {survey.features.map((f) => {
                       const d = decisions[f.id] ?? { include: true, typeId: f.suggestedTypeId, name: f.name };
-                      const types = f.kind === 'AREA' ? areaTypes.data ?? [] : elementTypes.data ?? [];
+                      const types: Array<{ id: string; name: string }> = f.kind === 'AREA' ? areaTypes.data ?? [] : f.kind === 'LINE' ? lineTypes.data ?? [] : elementTypes.data ?? [];
                       const editable = pending && review;
                       return (
                         <Table.Tr key={f.id} opacity={d.include ? 1 : 0.5}>
@@ -289,7 +294,8 @@ export function SurveyDetailPage() {
                                 onChange={(v) => setDecisions({ ...decisions, [f.id]: { ...d, typeId: v } })} error={d.include && !d.typeId}
                                 renderOption={({ option }) => {
                                   const et = f.kind === 'ELEMENT' ? elementTypes.data?.find((t) => t.id === option.value) : undefined;
-                                  return <Group gap={6} wrap="nowrap">{et && <SymbolIcon type={et} size={16} />}<Text fz="sm">{option.label}</Text></Group>;
+                                  const lt = f.kind === 'LINE' ? lineTypes.data?.find((t) => t.id === option.value) : undefined;
+                                  return <Group gap={6} wrap="nowrap">{et && <SymbolIcon type={et} size={16} />}{lt && <LineSample type={lt} length={20} />}<Text fz="sm">{option.label}</Text></Group>;
                                 }} />
                             ) : <Text fz="sm">{types.find((t) => t.id === d.typeId)?.name ?? '—'}</Text>}
                           </Table.Td>
@@ -298,6 +304,11 @@ export function SurveyDetailPage() {
                               <>
                                 <Text fz="sm" ff="monospace">{f.areaM2 != null ? formatHa(f.areaM2) : '—'}</Text>
                                 <Text fz="xs" c="dimmed" ff="monospace">{f.perimeterM != null ? formatMeters(f.perimeterM) : ''} · {(f.geometry.coordinates as number[][][])[0].length - 1} vértices</Text>
+                              </>
+                            ) : f.kind === 'LINE' ? (
+                              <>
+                                <Text fz="sm" ff="monospace">{f.lengthM != null ? formatMeters(f.lengthM) : '—'}</Text>
+                                <Text fz="xs" c="dimmed">linha · {(f.geometry.coordinates as number[][]).length} pontos</Text>
                               </>
                             ) : <Text fz="xs" c="dimmed" ff="monospace">{(f.geometry.coordinates as number[]).slice(0, 2).reverse().map((v) => v.toFixed(6)).join(', ')}</Text>}
                           </Table.Td>

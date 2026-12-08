@@ -8,7 +8,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
-import type { Area, Enterprise, MapElement, Member, Paginated, PlantKind, PlantRecord, PlantSnapshotArea, PlantSnapshotElement, SideLabels } from '../../api/types';
+import type { Area, Enterprise, MapElement, MapLine, Member, Paginated, PlantKind, PlantRecord, PlantSnapshotArea, PlantSnapshotElement, PlantSnapshotLine, SideLabels } from '../../api/types';
+import { LineSample } from '../../components/LineSample';
 import { useAuth } from '../../auth/AuthContext';
 import { LoadingBlock, PageHeader } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
@@ -45,6 +46,7 @@ export function PlantGeneratorPage() {
   const currentQ = useQuery({ queryKey: ['areas', id, 'plant-current'], queryFn: () => api.get<Area[]>(`/enterprises/${id}/areas`) });
   const validatedQ = useQuery({ queryKey: ['areas', id, 'plant-validated'], queryFn: () => api.get<Area[]>(`/enterprises/${id}/areas`, { source: 'validated' }) });
   const elementsQ = useQuery({ queryKey: ['elements', id, 'active'], queryFn: () => api.get<MapElement[]>(`/enterprises/${id}/elements`) });
+  const linesQ = useQuery({ queryKey: ['lines', id, 'active'], queryFn: () => api.get<MapLine[]>(`/enterprises/${id}/lines`) });
   const teamQ = useQuery({ queryKey: ['users', 'team'], queryFn: () => api.get<Paginated<Member>>('/users', { status: 'ACTIVE', pageSize: 100 }), enabled: can('users.read') });
   const nextQ = useQuery({ queryKey: ['plants', id, 'next'], queryFn: () => api.get<Record<PlantKind, number>>(`/enterprises/${id}/plants/next-revisions`) });
 
@@ -53,6 +55,7 @@ export function PlantGeneratorPage() {
   const [areaIds, setAreaIds] = useState<Set<string>>(new Set());
   const [tableIds, setTableIds] = useState<string[]>([]);
   const [elementTypeIds, setElementTypeIds] = useState<Set<string>>(new Set());
+  const [lineTypeIds, setLineTypeIds] = useState<Set<string>>(new Set());
   const [sheet, setSheet] = useState<'auto' | SheetSize>('auto');
   const [scale, setScale] = useState<'auto' | number>('auto');
   // Fundo automático pela dimensão do projeto (até 999 m: mapa; acima: satélite); o usuário pode fixar um dos dois
@@ -75,6 +78,20 @@ export function PlantGeneratorPage() {
     elements.forEach((e) => map.set(e.elementTypeId, { ...e.elementType, count: (map.get(e.elementTypeId)?.count ?? 0) + 1 }));
     return [...map.values()];
   }, [elements]);
+  const lines = linesQ.data ?? [];
+  const lineTypes = useMemo(() => {
+    const map = new Map<string, MapLine['lineType'] & { count: number }>();
+    lines.forEach((l) => map.set(l.lineTypeId, { ...l.lineType, count: (map.get(l.lineTypeId)?.count ?? 0) + 1 }));
+    return [...map.values()];
+  }, [lines]);
+
+  // Linhas: todas na delimitação (quando carregam depois das áreas)
+  const linesInitialized = useRef(false);
+  useEffect(() => {
+    if (linesInitialized.current || !linesQ.data) return;
+    linesInitialized.current = true;
+    if (kind === 'DELIMITATION') setLineTypeIds(new Set(linesQ.data.map((l) => l.lineTypeId)));
+  }, [linesQ.data, kind]);
 
   // Padrões ao carregar: versão validada se houver, todas as áreas, quadro de vértices da primeira camada, RT = responsável do empreendimento
   useEffect(() => {
@@ -99,6 +116,7 @@ export function PlantGeneratorPage() {
     setBasemapChoice('auto');
     setSideLabels(k === 'LOCATION' ? 'none' : 'all');
     setElementTypeIds(k === 'LOCATION' ? new Set() : new Set(elements.map((e) => e.elementTypeId)));
+    setLineTypeIds(k === 'LOCATION' ? new Set() : new Set(lines.map((l) => l.lineTypeId)));
     setSheet('auto');
     setScale('auto');
     setRevisionNotes('');
@@ -117,12 +135,14 @@ export function PlantGeneratorPage() {
   const responsibleName = team.find((m) => m.id === responsible)?.name ?? (responsible === me?.user.id ? me?.user.name : undefined);
   const chosenAreas = sourceAreas.filter((a) => areaIds.has(a.id));
   const chosenElements = elements.filter((e) => elementTypeIds.has(e.elementTypeId));
+  const chosenLines = lines.filter((l) => lineTypeIds.has(l.lineTypeId));
   const enterprisePoint: LngLat | null = enterprise?.longitude != null && enterprise.latitude != null ? [enterprise.longitude, enterprise.latitude] : null;
 
   const layout = useMemo(() => {
     const pts: LngLat[] = chosenAreas.flatMap((a) => a.currentVersion.geometry.coordinates[0] as LngLat[]);
     if (kind === 'LOCATION' && enterprisePoint) pts.push(enterprisePoint);
     if (kind === 'DELIMITATION') chosenElements.forEach((e) => pts.push([e.longitude, e.latitude]));
+    if (kind === 'DELIMITATION') chosenLines.forEach((l) => l.coordinates.forEach((c) => pts.push(c)));
     const auto = autoLayout(kind, pts);
     if (!auto) return null;
     const sheetSize = sheet === 'auto' ? auto.sheet : sheet;
@@ -130,7 +150,7 @@ export function PlantGeneratorPage() {
     const center = kind === 'LOCATION' && enterprisePoint ? enterprisePoint : auto.center;
     const utm = suggestedUtm(centroid(pts));
     return { sheetSize, scaleDenominator, center, zone: utm.zone!, hemisphere: utm.hemisphere!, epsg: epsgOf(utm), auto, extentM: maxExtentMeters(pts), autoBasemap: autoBasemap(pts) };
-  }, [chosenAreas, chosenElements, kind, sheet, scale, enterprisePoint]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chosenAreas, chosenElements, chosenLines, kind, sheet, scale, enterprisePoint]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const basemap = basemapChoice === 'auto' ? layout?.autoBasemap ?? 'streets' : basemapChoice;
   const revision = nextQ.data?.[kind] ?? 0;
@@ -153,6 +173,10 @@ export function PlantGeneratorPage() {
     elements: chosenElements.map((e): PlantSnapshotElement => ({
       id: e.id, name: e.name, specification: e.specification, latitude: e.latitude, longitude: e.longitude, typeId: e.elementTypeId,
       typeName: e.elementType.name, shape: e.elementType.shape, code: e.elementType.code, color: e.elementType.color, sortOrder: 0,
+    })),
+    lines: chosenLines.map((l): PlantSnapshotLine => ({
+      id: l.id, name: l.name, coordinates: l.coordinates, lengthM: l.lengthM, typeId: l.lineTypeId, typeName: l.lineType.name,
+      color: l.lineType.color, style: l.lineType.style, width: l.lineType.width, sortOrder: l.lineType.sortOrder,
     })),
     draft,
   });
@@ -180,6 +204,7 @@ export function PlantGeneratorPage() {
         sheetSize: layout!.sheetSize, scaleDenominator: layout!.scaleDenominator, crsEpsg: layout!.epsg, versionSource: source,
         areaIds: chosenAreas.map((a) => a.id), vertexTableAreaIds: kind === 'DELIMITATION' ? tableIds.filter((t) => areaIds.has(t)) : [],
         elementIds: chosenElements.map((e) => e.id),
+        lineIds: chosenLines.map((l) => l.id),
         layout: { basemap, sideLabels, center: layout!.center, zone: layout!.zone, hemisphere: layout!.hemisphere },
       });
       setProgress('Gerando o PDF da revisão emitida…');
@@ -220,7 +245,7 @@ export function PlantGeneratorPage() {
       onConfirm: () => issue.mutate(),
     });
 
-  if (enterpriseQ.isLoading || currentQ.isLoading || validatedQ.isLoading || elementsQ.isLoading || !source) return <LoadingBlock />;
+  if (enterpriseQ.isLoading || currentQ.isLoading || validatedQ.isLoading || elementsQ.isLoading || linesQ.isLoading || !source) return <LoadingBlock />;
   if (!enterprise) return null;
 
   const teamOptions = team.length ? team.map((m) => ({ value: m.id, label: m.name })) : me ? [{ value: me.user.id, label: me.user.name }] : [];
@@ -300,6 +325,21 @@ export function PlantGeneratorPage() {
                   />
                 ))}
               </Stack>
+              {lineTypes.length > 0 && (
+                <>
+                  <Title order={6} mt="md" mb="xs">Linhas</Title>
+                  <Stack gap={4}>
+                    {lineTypes.map((t) => (
+                      <Checkbox
+                        key={t.id}
+                        checked={lineTypeIds.has(t.id)}
+                        onChange={(e) => { const checked = e.currentTarget.checked; setLineTypeIds((s) => { const n = new Set(s); if (checked) n.add(t.id); else n.delete(t.id); return n; }); }}
+                        label={<Group gap={6} wrap="nowrap"><LineSample type={t} length={22} /><Text fz="sm">{t.name}</Text><Text fz="xs" c="dimmed">({t.count})</Text></Group>}
+                      />
+                    ))}
+                  </Stack>
+                </>
+              )}
             </Card>
 
             <Card withBorder padding="md">

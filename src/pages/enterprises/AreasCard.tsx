@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
-import type { Area, Enterprise } from '../../api/types';
+import type { Area, Enterprise, MapLine } from '../../api/types';
 import { EmptyState, Field } from '../../components/common';
 import { formatHa, formatMeters } from '../../lib/geodesy';
 import { MapView } from '../../map/MapView';
@@ -17,6 +17,8 @@ export function AreasCard({ enterprise: e }: { enterprise: Enterprise }) {
     () => active.map((a) => ({ id: a.id, geometry: a.currentVersion.geometry, color: a.areaType.color })),
     [areas], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const { data: lines = [] } = useQuery({ queryKey: ['lines', e.id, 'active'], queryFn: () => api.get<MapLine[]>(`/enterprises/${e.id}/lines`) });
+  const mapLines = useMemo(() => lines.map((l) => ({ id: l.id, coordinates: l.coordinates, color: l.lineType.color })), [lines]);
   const hasPoint = e.latitude != null && e.longitude != null;
 
   return (
@@ -34,6 +36,7 @@ export function AreasCard({ enterprise: e }: { enterprise: Enterprise }) {
             initialBasemap="auto"
             selected={hasPoint ? { latitude: e.latitude!, longitude: e.longitude! } : null}
             polygons={polygons}
+            lines={mapLines}
           />
         )
       ) : (
