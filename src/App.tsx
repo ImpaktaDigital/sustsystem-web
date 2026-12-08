@@ -21,6 +21,9 @@ import { DeleteAccountPage } from './pages/DeleteAccountPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { OrganizationsPage } from './pages/platform/OrganizationsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { NotificationsPage } from './pages/notifications/NotificationsPage';
+import { AgendaPage } from './pages/agenda/AgendaPage';
+import { TasksPage } from './pages/tasks/TasksPage';
 import { BrandingPage } from './pages/settings/BrandingPage';
 import { AreaTypesPage } from './pages/settings/AreaTypesPage';
 import { DocumentCategoriesPage } from './pages/settings/DocumentCategoriesPage';
@@ -100,6 +103,9 @@ export function App() {
         <Route path="usuarios" element={<Guard permissions={['users.read']}><UsersPage /></Guard>} />
         <Route path="plataforma/organizacoes" element={<Guard platform><OrganizationsPage /></Guard>} />
         <Route path="perfil" element={<ProfilePage />} />
+        <Route path="notificacoes" element={<NotificationsPage />} />
+        <Route path="agenda" element={<AgendaPage />} />
+        <Route path="tarefas" element={<Guard permissions={['tasks.write']}><TasksPage /></Guard>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
