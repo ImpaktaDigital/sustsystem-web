@@ -276,6 +276,39 @@ export interface MapElement {
   elementType: { id: string; name: string; shape: SymbolShape; code: string; color: string };
 }
 
+// ───────────── Linhas (Fase 8A) ─────────────
+
+export type LineStyle = 'SOLID' | 'DASHED' | 'DOTTED' | 'DASH_DOT';
+
+export interface LineType {
+  id: string;
+  name: string;
+  color: string;
+  style: LineStyle;
+  width: number;
+  description: string | null;
+  sortOrder: number;
+  status: RecordStatus;
+  lineCount?: number;
+}
+
+export interface MapLine {
+  id: string;
+  enterpriseId: string;
+  lineTypeId: string;
+  name: string;
+  notes: string | null;
+  /** [[longitude, latitude], ...] (mínimo 2). */
+  coordinates: Array<[number, number]>;
+  lengthM: number;
+  sourceMethod: AreaSourceMethod;
+  coordinateSystem: string | null;
+  status: RecordStatus;
+  createdAt: string;
+  updatedAt: string;
+  lineType: { id: string; name: string; color: string; style: LineStyle; width: number; sortOrder: number };
+}
+
 export type PlantKind = 'LOCATION' | 'DELIMITATION';
 
 export const PLANT_KIND_LABELS: Record<PlantKind, string> = {
@@ -336,6 +369,19 @@ export interface PlantSnapshotElement {
 /** Cotas (medida de cada lado) na planta: todas as áreas, só as com quadro de vértices, ou nenhuma. */
 export type SideLabels = 'all' | 'table' | 'none';
 
+export interface PlantSnapshotLine {
+  id: string;
+  name: string;
+  coordinates: Array<[number, number]>;
+  lengthM: number;
+  typeId: string;
+  typeName: string;
+  color: string;
+  style: LineStyle;
+  width: number;
+  sortOrder: number;
+}
+
 export interface PlantRecord extends PlantSummary {
   /** `sideLabels` ausente nas revisões emitidas antes das cotas: reimpressas sem cotas, iguais à emissão. */
   layout: { basemap: 'satellite' | 'streets'; center: [number, number]; zone: number; hemisphere: 'N' | 'S'; sideLabels?: SideLabels };
@@ -350,6 +396,8 @@ export interface PlantRecord extends PlantSummary {
     versionSource: 'validated' | 'current';
     areas: PlantSnapshotArea[];
     elements: PlantSnapshotElement[];
+    /** Ausente nas revisões emitidas antes das linhas. */
+    lines?: PlantSnapshotLine[];
   };
 }
 
@@ -399,19 +447,21 @@ export interface SurveySummary {
 
 export interface SurveyFeature {
   id: string;
-  kind: 'AREA' | 'ELEMENT';
+  kind: 'AREA' | 'ELEMENT' | 'LINE';
   name: string;
   suggestedTypeId: string | null;
   method: AreaSourceMethod;
-  geometry: { type: 'Polygon'; coordinates: number[][][] } | { type: 'Point'; coordinates: number[] };
+  geometry: { type: 'Polygon'; coordinates: number[][][] } | { type: 'Point'; coordinates: number[] } | { type: 'LineString'; coordinates: number[][] };
   vertexAccuracies: Array<number | null> | null;
   specification: string | null;
   notes: string | null;
   status: 'PENDING' | 'APPROVED' | 'DISCARDED';
   resultAreaId: string | null;
   resultElementId: string | null;
+  resultLineId?: string | null;
   areaM2: number | null;
   perimeterM: number | null;
+  lengthM?: number | null;
 }
 
 export interface SurveyPhoto {
@@ -432,7 +482,7 @@ export interface SurveyPhoto {
 export interface EnterprisePhoto extends SurveyPhoto {
   url: string;
   survey: { id: string; title: string; startedAt: string; collectedBy: { id: string; name: string } | null };
-  feature: { id: string; name: string; kind: 'AREA' | 'ELEMENT' } | null;
+  feature: { id: string; name: string; kind: 'AREA' | 'ELEMENT' | 'LINE' } | null;
 }
 
 export interface SurveyDetail extends Omit<SurveySummary, '_count' | 'enterprise'> {

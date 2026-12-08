@@ -82,7 +82,7 @@ test('gestor faz a triagem: cadastra cliente/empreendimento do pré-cadastro e a
 
   await page.getByRole('button', { name: 'Aprovar' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Aprovar' }).click();
-  await expect(page.getByText('Levantamento aprovado: áreas e elementos criados no empreendimento')).toBeVisible();
+  await expect(page.getByText('Levantamento aprovado: áreas, elementos e linhas criados no empreendimento')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Abrir no editor geográfico' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Abrir no editor geográfico' }).click();

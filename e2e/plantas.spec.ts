@@ -115,7 +115,7 @@ test('gestor emite planta de localização e configura símbolo', async ({ page 
   expect(pdf.suggestedFilename()).toMatch(/planta-localizacao-R\d{2}\.pdf$/);
   if (SHOTS) await pdf.saveAs(`${SHOTS}/planta-localizacao-emitida.pdf`);
 
-  await page.getByRole('link', { name: 'Tipos de área e símbolos' }).click();
+  await page.getByRole('link', { name: 'Tipos de área, símbolos e linhas' }).click();
   await page.getByRole('tab', { name: 'Elementos pontuais' }).click();
   await page.getByRole('button', { name: 'Novo tipo de elemento' }).click();
   const modal = page.getByRole('dialog');

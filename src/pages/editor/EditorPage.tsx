@@ -3,13 +3,13 @@ import { useMediaQuery } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
 import {
   IconArrowBackUp, IconArrowForwardUp, IconArrowLeft, IconClipboardText, IconDownload, IconFileImport, IconPencil,
-  IconMapPinPlus, IconPolygon, IconRuler2, IconX,
+  IconLine, IconMapPinPlus, IconPolygon, IconRuler2, IconX,
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, download } from '../../api/client';
-import type { Area, AreaSourceMethod, AreaType, AreaVersion, ElementType, Enterprise, MapElement, PolygonGeometry } from '../../api/types';
+import type { Area, AreaSourceMethod, AreaType, AreaVersion, ElementType, Enterprise, LineType, MapElement, MapLine, PolygonGeometry } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { LoadingBlock } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
@@ -19,10 +19,12 @@ import { Logo } from '../../components/Logo';
 import { NotFoundPage } from '../NotFoundPage';
 import { AreaPanel, type NewAreaForm } from './AreaPanel';
 import { CrsSelect } from './CrsSelect';
-import { EditorMap, type EditorMode, type ElementMarker } from './EditorMap';
+import { EditorMap, type EditorMode, type ElementMarker, type LineFeature } from './EditorMap';
 import { ElementPanel, suggestName, SymbolIcon, type ElementForm } from './ElementPanel';
 import { ImportModal, type ImportItem } from './ImportModal';
 import { LayersPanel } from './LayersPanel';
+import { LinePanel, suggestLineName, type LineForm } from './LinePanel';
+import { LineSample } from '../../components/LineSample';
 import { PasteCoordinatesModal } from './PasteCoordinatesModal';
 import { useUndoable } from './useUndoable';
 import { VersionsPanel } from './VersionsPanel';
@@ -64,7 +66,9 @@ const HINTS: Record<EditorMode, string> = {
   edit: 'Arraste os vértices para ajustar. Clique (ou arraste) os pontos intermediários para inserir. Botão direito ou Delete remove o vértice selecionado.',
   measure: 'Clique para medir distâncias. Esc encerra a medição.',
   place: 'Clique no mapa para posicionar o elemento. Esc cancela.',
+  line: 'Clique no ponto inicial e no ponto final da linha. Esc cancela.',
 };
+const HINT_LINE_CONTINUE = 'Clique para acrescentar pontos à linha. Enter, duplo clique ou Esc conclui.';
 const DRAFT_ELEMENT = '__novo__';
 
 /** Editor geográfico do empreendimento (Épico 06, seção 10.1): toolbar, mapa, painel lateral e rodapé. */
@@ -85,6 +89,8 @@ export function EditorPage() {
   const typesQ = useQuery({ queryKey: ['area-types'], queryFn: () => api.get<AreaType[]>('/area-types') });
   const elementsQ = useQuery({ queryKey: ['elements', id], queryFn: () => api.get<MapElement[]>(`/enterprises/${id}/elements`, { includeArchived: true }) });
   const elementTypesQ = useQuery({ queryKey: ['element-types'], queryFn: () => api.get<ElementType[]>('/element-types') });
+  const linesQ = useQuery({ queryKey: ['lines', id], queryFn: () => api.get<MapLine[]>(`/enterprises/${id}/lines`, { includeArchived: true }) });
+  const lineTypesQ = useQuery({ queryKey: ['line-types'], queryFn: () => api.get<LineType[]>('/line-types') });
 
   const [showArchived, setShowArchived] = useState(false);
   const [hiddenTypes, setHiddenTypes] = useState<Set<string>>(new Set());
@@ -106,6 +112,11 @@ export function EditorPage() {
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
   const [elementForm, setElementForm] = useState<ElementForm | null>(null);
   const [placingTypeId, setPlacingTypeId] = useState<string | null>(null);
+  const [hiddenLineTypes, setHiddenLineTypes] = useState<Set<string>>(new Set());
+  const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
+  const [lineForm, setLineForm] = useState<LineForm | null>(null);
+  /** No modo "linha": a criação termina sozinha no 2º ponto; ao acrescentar pontos, só com Enter/duplo clique/Esc. */
+  const [lineAutoFinish, setLineAutoFinish] = useState(true);
 
   const allAreas = useMemo(() => areasQ.data ?? [], [areasQ.data]);
   const listed = useMemo(() => allAreas.filter((a) => showArchived || a.status === 'ACTIVE'), [allAreas, showArchived]);
@@ -137,6 +148,15 @@ export function EditorPage() {
     }
     return list;
   }, [listedElements, hiddenElementTypes, selectedElementId, elementForm, elementTypes]);
+  const allLines = useMemo(() => linesQ.data ?? [], [linesQ.data]);
+  const listedLines = useMemo(() => allLines.filter((l) => showArchived || l.status === 'ACTIVE'), [allLines, showArchived]);
+  const selectedLine = allLines.find((l) => l.id === selectedLineId) ?? null;
+  const lineTypes = useMemo(() => lineTypesQ.data ?? [], [lineTypesQ.data]);
+  const lineFeatures = useMemo<LineFeature[]>(() => listedLines
+    .filter((l) => !hiddenLineTypes.has(l.lineTypeId))
+    .map((l) => ({ id: l.id, name: l.name, coordinates: l.coordinates, color: l.lineType.color, style: l.lineType.style, width: l.lineType.width })),
+  [listedLines, hiddenLineTypes]);
+  const linePoints = useMemo(() => (lineForm ? lineForm.points.filter((p): p is LngLat => !!p) : []), [lineForm]);
   const enterprisePoint: LngLat | null = enterpriseQ.data?.longitude != null && enterpriseQ.data.latitude != null ? [enterpriseQ.data.longitude, enterpriseQ.data.latitude] : null;
 
   // Sistema de coordenadas inicial: UTM da zona do empreendimento (ou das áreas)
@@ -166,12 +186,16 @@ export function EditorPage() {
     queryClient.invalidateQueries({ queryKey: ['area-types'] });
     queryClient.invalidateQueries({ queryKey: ['audit'] });
     queryClient.invalidateQueries({ queryKey: ['elements', id] });
+    queryClient.invalidateQueries({ queryKey: ['lines', id] });
   };
 
   const closeElement = () => {
     setSelectedElementId(null);
     setElementForm(null);
     setPlacingTypeId(null);
+    setSelectedLineId(null);
+    setLineForm(null);
+    setMode((m) => (m === 'line' || m === 'place' ? 'view' : m));
   };
 
   const formOf = (e: MapElement): ElementForm => ({
@@ -385,6 +409,8 @@ export function EditorPage() {
       setCompare(null);
       const el = allElements.find((e) => e.id === elementId);
       if (!el) return;
+      setSelectedLineId(null);
+      setLineForm(null);
       setSelectedElementId(el.id);
       setElementForm(formOf(el));
       setTab('area');
@@ -446,6 +472,91 @@ export function EditorPage() {
     onError: (e) => notifyError(e),
   });
 
+  // ── Linhas ──
+  const lineFormOf = (l: MapLine): LineForm => ({ lineTypeId: l.lineTypeId, name: l.name, notes: l.notes ?? '', points: l.coordinates, sourceMethod: l.sourceMethod });
+
+  const selectLine = (lineId: string, focus = false) => {
+    guard(() => {
+      stopEditing();
+      setSelectedId(null);
+      setCompare(null);
+      setSelectedElementId(null);
+      setElementForm(null);
+      const l = allLines.find((x) => x.id === lineId);
+      if (!l) return;
+      setSelectedLineId(l.id);
+      setLineForm(lineFormOf(l));
+      setMode('view');
+      setTab('area');
+      if (focus) { const b = boundsOf(l.coordinates); if (b) setFit({ key: Date.now(), bounds: b }); }
+    });
+  };
+
+  /** Nova linha: por cliques no mapa (draw) ou pelas coordenadas dos pontos. */
+  const startLine = (typeId: string, by: 'map' | 'coordinates') => {
+    guard(() => {
+      stopEditing();
+      setSelectedId(null);
+      closeElement();
+      setLineForm({ lineTypeId: typeId, name: suggestLineName(allLines), notes: '', points: by === 'map' ? [] : [null, null], sourceMethod: by === 'map' ? 'MANUAL_WEB' : 'VERTEX_LIST' });
+      setLineAutoFinish(true);
+      setMode(by === 'map' ? 'line' : 'view');
+      setTab('area');
+    });
+  };
+
+  const addLinePoint = (p: LngLat) => {
+    if (!lineForm) return;
+    const points = [...lineForm.points.filter((x): x is LngLat => !!x), p];
+    setLineForm({ ...lineForm, points, sourceMethod: lineForm.sourceMethod === 'VERTEX_LIST' && lineForm.points.length ? 'VERTEX_LIST' : 'MANUAL_WEB' });
+    if (lineAutoFinish && points.length >= 2) setMode('view');
+  };
+
+  const finishLine = () => {
+    if (!lineForm) return setMode('view');
+    if (linePoints.length < 2 && !selectedLineId) { closeElement(); return; }
+    setMode('view');
+  };
+
+  const moveLinePoint = (i: number, p: LngLat) => {
+    if (!lineForm) return;
+    let k = -1;
+    setLineForm({ ...lineForm, sourceMethod: 'MANUAL_WEB', points: lineForm.points.map((c) => (c ? (++k === i ? p : c) : c)) });
+  };
+
+  const saveLine = useMutation({
+    mutationFn: () => {
+      const f = lineForm!;
+      const coords = f.points.filter((p): p is LngLat => !!p).map(([x, y]) => [Math.round(x * 1e8) / 1e8, Math.round(y * 1e8) / 1e8]);
+      const geometryChanged = !selectedLine || JSON.stringify(coords) !== JSON.stringify(selectedLine.coordinates);
+      const body = {
+        lineTypeId: f.lineTypeId, name: f.name.trim(), notes: f.notes.trim() || (selectedLineId ? null : undefined),
+        ...(geometryChanged ? { coordinates: coords, sourceMethod: f.sourceMethod, coordinateSystem: `EPSG:${epsgOf(crs!)}` } : {}),
+      };
+      return selectedLineId ? api.patch<MapLine>(`/lines/${selectedLineId}`, body) : api.post<MapLine>(`/enterprises/${id}/lines`, body);
+    },
+    onSuccess: (l) => {
+      queryClient.setQueryData<MapLine[]>(['lines', id], (list) => (list ? [...list.filter((x) => x.id !== l.id), l] : [l]));
+      refresh();
+      setSelectedLineId(l.id);
+      setLineForm(lineFormOf(l));
+      setMode('view');
+      notifySuccess(`Linha ${l.name} salva (${formatMeters(l.lengthM)})`);
+    },
+    onError: (e) => notifyError(e),
+  });
+
+  const archiveLine = useMutation({
+    mutationFn: (archiveIt: boolean) => api.post<MapLine>(`/lines/${selectedLineId}/${archiveIt ? 'archive' : 'restore'}`),
+    onSuccess: (l, archiveIt) => {
+      refresh();
+      notifySuccess(archiveIt ? `Linha ${l.name} arquivada` : `Linha ${l.name} restaurada`);
+      if (archiveIt && !showArchived) closeElement();
+      else if (!archiveIt) setLineForm(lineFormOf(l));
+    },
+    onError: (e) => notifyError(e),
+  });
+
   const exportAreas = (format: 'geojson' | 'kml', source: 'current' | 'validated') =>
     download(`/enterprises/${id}/areas/export`, { format, source }).catch((e) => notifyError(e));
 
@@ -458,6 +569,7 @@ export function EditorPage() {
       if (editing && ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); geom.undo(); }
       else if (editing && ctrl && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); geom.redo(); }
       else if (mode === 'draw' && e.key === 'Enter') closeDrawing();
+      else if (mode === 'line' && (e.key === 'Enter' || e.key === 'Escape')) finishLine();
       else if (mode === 'edit' && (e.key === 'Delete' || e.key === 'Backspace') && selectedVertex != null) { e.preventDefault(); removeVertex(selectedVertex); }
       else if (e.key === 'Escape') {
         if (mode === 'measure') { setMeasure([]); setMode(editing ? 'edit' : 'view'); }
@@ -471,7 +583,7 @@ export function EditorPage() {
   });
 
   if (enterpriseQ.isError) return <NotFoundPage />;
-  if (enterpriseQ.isLoading || areasQ.isLoading || typesQ.isLoading || elementsQ.isLoading || !crs) return <LoadingBlock />;
+  if (enterpriseQ.isLoading || areasQ.isLoading || typesQ.isLoading || elementsQ.isLoading || linesQ.isLoading || !crs) return <LoadingBlock />;
   const enterprise = enterpriseQ.data!;
   const measureLength = lineLength(measure);
   const zone = { zone: crs.kind === 'utm' ? crs.zone! : suggestedUtm(enterprisePoint).zone!, hemisphere: crs.kind === 'utm' ? crs.hemisphere! : suggestedUtm(enterprisePoint).hemisphere! };
@@ -505,6 +617,21 @@ export function EditorPage() {
                 {elementTypes.map((t) => (
                   <Menu.Item key={t.id} leftSection={<SymbolIcon type={t} size={18} />} onClick={() => startPlacing(t.id)}>{t.name}</Menu.Item>
                 ))}
+              </Menu.Dropdown>
+            </Menu>
+            <Menu position="bottom-start" withinPortal>
+              <Menu.Target>
+                <Button size="xs" leftSection={<IconLine size={14} />} variant={mode === 'line' ? 'filled' : 'light'}>Linha</Button>
+              </Menu.Target>
+              <Menu.Dropdown mah={460} style={{ overflowY: 'auto' }}>
+                <Menu.Label>Desenhar no mapa (ponto inicial e final)</Menu.Label>
+                {lineTypes.map((t) => (
+                  <Menu.Item key={t.id} leftSection={<LineSample type={t} />} onClick={() => startLine(t.id, 'map')}>{t.name}</Menu.Item>
+                ))}
+                <Menu.Divider />
+                <Menu.Item leftSection={<IconClipboardText size={14} />} disabled={!lineTypes.length} onClick={() => lineTypes[0] && startLine(lineTypes[0].id, 'coordinates')}>
+                  Digitar as coordenadas dos pontos…
+                </Menu.Item>
               </Menu.Dropdown>
             </Menu>
             <Button size="xs" variant={mode === 'edit' ? 'filled' : 'light'} leftSection={<IconPencil size={14} />} disabled={!selected || editing || selected.status !== 'ACTIVE'} onClick={() => startEdit()}>
@@ -571,10 +698,18 @@ export function EditorPage() {
             onSelectElement={(eid) => selectElement(eid)}
             onMoveElement={moveElement}
             onPlace={placeElement}
+            lines={lineFeatures}
+            selectedLineId={lineForm ? selectedLineId : null}
+            linePoints={linePoints}
+            lineEditable={writable && !!lineForm && selectedLine?.status !== 'INACTIVE'}
+            onSelectLine={(lid) => selectLine(lid)}
+            onLinePoint={addLinePoint}
+            onMoveLinePoint={moveLinePoint}
+            onFinishLine={finishLine}
           />
           {(HINTS[mode] || inactiveEnterprise) && (
             <Paper shadow="sm" px="sm" py={6} radius="md" style={{ position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)', maxWidth: 'min(640px, 90%)', zIndex: 2 }}>
-              <Text fz="xs" ta="center">{inactiveEnterprise ? 'Empreendimento inativo: as áreas estão disponíveis apenas para consulta.' : HINTS[mode]}</Text>
+              <Text fz="xs" ta="center">{inactiveEnterprise ? 'Empreendimento inativo: as áreas estão disponíveis apenas para consulta.' : mode === 'line' && !lineAutoFinish ? HINT_LINE_CONTINUE : HINTS[mode]}</Text>
             </Paper>
           )}
           {mode === 'measure' && measure.length > 1 && (
@@ -591,8 +726,8 @@ export function EditorPage() {
           <Tabs value={tab} onChange={setTab} style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
             <Tabs.List grow>
               <Tabs.Tab value="layers">Camadas ({listed.length})</Tabs.Tab>
-              <Tabs.Tab value="area">{elementForm ? 'Elemento' : editing && !draft?.areaId ? 'Nova área' : 'Área'}</Tabs.Tab>
-              <Tabs.Tab value="history" disabled={!selected || !!elementForm}>Histórico</Tabs.Tab>
+              <Tabs.Tab value="area">{lineForm ? (selectedLineId ? 'Linha' : 'Nova linha') : elementForm ? 'Elemento' : editing && !draft?.areaId ? 'Nova área' : 'Área'}</Tabs.Tab>
+              <Tabs.Tab value="history" disabled={!selected || !!elementForm || !!lineForm}>Histórico</Tabs.Tab>
             </Tabs.List>
             <ScrollArea style={{ flex: 1 }} p="md">
               <Tabs.Panel value="layers">
@@ -609,10 +744,30 @@ export function EditorPage() {
                   onSelect={(aid) => selectArea(aid, true)}
                   showArchived={showArchived}
                   onShowArchived={setShowArchived}
+                  lines={listedLines}
+                  hiddenLineTypes={hiddenLineTypes}
+                  onToggleLineType={(t) => setHiddenLineTypes((prev) => { const n = new Set(prev); if (n.has(t)) n.delete(t); else n.add(t); return n; })}
+                  selectedLineId={selectedLineId}
+                  onSelectLine={(lid) => selectLine(lid, true)}
                 />
               </Tabs.Panel>
               <Tabs.Panel value="area">
-                {elementForm ? (
+                {lineForm ? (
+                  <LinePanel
+                    line={selectedLine}
+                    form={lineForm}
+                    onChange={setLineForm}
+                    types={lineTypes}
+                    crs={crs}
+                    canWrite={writable}
+                    saving={saveLine.isPending}
+                    drawing={mode === 'line'}
+                    onContinueOnMap={() => { if (mode === 'line') finishLine(); else { setLineAutoFinish(false); setMode('line'); } }}
+                    onSave={() => saveLine.mutate()}
+                    onCancel={closeElement}
+                    onArchive={(a) => archiveLine.mutate(a)}
+                  />
+                ) : elementForm ? (
                   <ElementPanel
                     element={selectedElement}
                     form={elementForm}

@@ -45,6 +45,7 @@ body {
 .vx:active { cursor: grabbing; }
 .vx-selected { background: #f97316; color: #fff; border-color: #fff; }
 .vx-closable { background: #fde68a; cursor: pointer; }
+.vx-line { border-radius: 4px; }
 .vx-mid {
   width: 11px;
   height: 11px;

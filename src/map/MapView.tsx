@@ -28,12 +28,14 @@ interface Props {
   focus?: { longitude: number; latitude: number; zoom: number; key: number } | null;
   /** Polígonos (áreas) desenhados com a cor do tipo; o mapa é enquadrado neles na primeira exibição. */
   polygons?: Array<{ id: string; geometry: { type: 'Polygon'; coordinates: number[][][] }; color: string }>;
+  /** Linhas (ex.: levantadas em campo), desenhadas com a cor do tipo. */
+  lines?: Array<{ id: string; coordinates: number[][]; color: string }>;
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** Mapa MapLibre com alternância Mapa/Satélite, marcadores e seleção de ponto por clique. */
-export function MapView({ height = 400, points = [], selected, onPick, initialBasemap = 'streets', onPointClick, focus, polygons }: Props) {
+export function MapView({ height = 400, points = [], selected, onPick, initialBasemap = 'streets', onPointClick, focus, polygons, lines }: Props) {
   const pinColor = useBrand().tones.brand.solid;
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
@@ -45,6 +47,7 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
     if (initialBasemap !== 'auto') return initialBasemap;
     const pts: LngLat[] = [
       ...(polygons ?? []).flatMap((p) => p.geometry.coordinates[0].map(([x, y]) => [x, y] as LngLat)),
+      ...(lines ?? []).flatMap((l) => l.coordinates.map(([x, y]) => [x, y] as LngLat)),
       ...points.map((p) => [p.longitude, p.latitude] as LngLat),
       ...(selected ? [[selected.longitude, selected.latitude] as LngLat] : []),
     ];
@@ -147,25 +150,29 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
     const apply = () => {
       const data = {
         type: 'FeatureCollection' as const,
-        features: polygons.map((p) => ({ type: 'Feature' as const, geometry: p.geometry, properties: { id: p.id, color: p.color } })),
+        features: [
+          ...polygons.map((p) => ({ type: 'Feature' as const, geometry: p.geometry as GeoJSON.Geometry, properties: { id: p.id, color: p.color } })),
+          ...(lines ?? []).map((l) => ({ type: 'Feature' as const, geometry: { type: 'LineString', coordinates: l.coordinates } as GeoJSON.Geometry, properties: { id: l.id, color: l.color } })),
+        ],
       };
       const source = m.getSource('polygons') as GeoJSONSource | undefined;
       if (source) source.setData(data);
       else {
         m.addSource('polygons', { type: 'geojson', data });
-        m.addLayer({ id: 'polygons-fill', type: 'fill', source: 'polygons', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.25 } });
-        m.addLayer({ id: 'polygons-line', type: 'line', source: 'polygons', paint: { 'line-color': ['get', 'color'], 'line-width': 2 } });
+        m.addLayer({ id: 'polygons-fill', type: 'fill', source: 'polygons', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.25 } });
+        m.addLayer({ id: 'polygons-line', type: 'line', source: 'polygons', paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['==', ['geometry-type'], 'LineString'], 3, 2] } });
       }
-      if (polygons.length && !polygonsFitted.current) {
+      if ((polygons.length || lines?.length) && !polygonsFitted.current) {
         polygonsFitted.current = true;
         const bounds = new maplibregl.LngLatBounds();
         polygons.forEach((p) => p.geometry.coordinates[0].forEach(([x, y]) => bounds.extend([x, y])));
+        (lines ?? []).forEach((l) => l.coordinates.forEach(([x, y]) => bounds.extend([x, y])));
         m.fitBounds(bounds, { padding: 40, maxZoom: 18, duration: 0 });
       }
     };
     if (m.isStyleLoaded()) apply();
     else m.once('load', apply);
-  }, [polygons]);
+  }, [polygons, lines]);
 
   // Centralização solicitada pelo formulário
   useEffect(() => {
