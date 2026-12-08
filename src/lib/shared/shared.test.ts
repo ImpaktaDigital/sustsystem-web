@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidCnpj, isValidCpf, formatDocument, utmZoneFor, permissionsFor } from './index';
+import { isValidCnpj, isValidCpf, formatDocument, utmZoneFor, permissionsFor, deadlineStage, daysBetween, dueText } from './index';
 
 describe('documentos', () => {
   it('valida CPF', () => {
@@ -35,5 +35,33 @@ describe('zona UTM', () => {
 describe('permissões', () => {
   it('cliente não tem permissões internas por padrão', () => {
     expect(permissionsFor('CLIENT')).toHaveLength(0);
+  });
+});
+
+describe('prazos e notificações', () => {
+  it('estágio do prazo conforme a antecedência', () => {
+    expect(deadlineStage('2026-12-20', '2026-12-01', 7)).toBeNull();
+    expect(deadlineStage('2026-12-08', '2026-12-01', 7)).toBe('upcoming');
+    expect(deadlineStage('2026-12-01', '2026-12-01', 7)).toBe('today');
+    expect(deadlineStage('2026-11-30', '2026-12-01', 7)).toBe('overdue');
+  });
+
+  it('dias entre datas atravessam meses e anos', () => {
+    expect(daysBetween('2026-12-30', '2027-01-02')).toBe(3);
+    expect(daysBetween('2027-03-01', '2027-02-27')).toBe(-2);
+  });
+
+  it('texto do vencimento', () => {
+    expect(dueText('2026-12-01', '2026-12-01')).toBe('vence hoje');
+    expect(dueText('2026-12-02', '2026-12-01')).toBe('vence amanhã');
+    expect(dueText('2026-12-11', '2026-12-01')).toBe('vence em 10 dias');
+    expect(dueText('2026-11-30', '2026-12-01')).toBe('venceu ontem');
+    expect(dueText('2026-11-21', '2026-12-01')).toBe('venceu há 10 dias');
+  });
+
+  it('todo perfil da equipe cria tarefas; só gestão vê as de todos', () => {
+    for (const role of ['ADMIN', 'MANAGER', 'ENGINEER', 'FIELD_TECH'] as const) expect(permissionsFor(role)).toContain('tasks.write');
+    expect(permissionsFor('MANAGER')).toContain('tasks.manage');
+    expect(permissionsFor('ENGINEER')).not.toContain('tasks.manage');
   });
 });

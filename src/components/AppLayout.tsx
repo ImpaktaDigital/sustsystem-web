@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBuildingCommunity, IconBuildingFactory2, IconChevronDown, IconLayoutDashboard, IconLogout, IconSwitchHorizontal,
-  IconCertificate, IconDeviceMobile, IconFiles, IconFolders, IconBuildingBank, IconPalette, IconUserCircle, IconPolygon, IconUsers, IconUsersGroup,
+  IconBell, IconCalendarDue, IconCertificate, IconChecklist, IconDeviceMobile, IconFiles, IconFolders, IconBuildingBank, IconPalette, IconUserCircle, IconPolygon, IconUsers, IconUsersGroup,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -12,6 +12,7 @@ import { useAuth } from '../auth/AuthContext';
 import type { Permission } from '../lib/shared';
 import { Logo } from './Logo';
 import { notifyError } from './notify';
+import { NotificationBell } from '../notifications/NotificationBell';
 
 interface NavItem {
   to: string;
@@ -23,6 +24,8 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { to: '/', label: 'Painel', icon: <IconLayoutDashboard size={18} /> },
+  { to: '/agenda', label: 'Agenda', icon: <IconCalendarDue size={18} /> },
+  { to: '/tarefas', label: 'Tarefas', icon: <IconChecklist size={18} />, permissions: ['tasks.write'] },
   { to: '/clientes', label: 'Clientes', icon: <IconBuildingCommunity size={18} />, permissions: ['clients.read'] },
   { to: '/empreendimentos', label: 'Empreendimentos', icon: <IconBuildingFactory2 size={18} />, permissions: ['enterprises.read'] },
   { to: '/levantamentos', label: 'Levantamentos', icon: <IconDeviceMobile size={18} />, permissions: ['surveys.review'] },
@@ -90,6 +93,8 @@ export function AppLayout() {
             <Link to="/" aria-label="Ir para o painel" style={{ textDecoration: 'none', display: 'flex' }}><Logo /></Link>
           </Group>
 
+          <Group gap="sm" wrap="nowrap">
+          <NotificationBell />
           <Menu position="bottom-end" width={260} withinPortal>
             <Menu.Target>
               <UnstyledButton aria-label="Menu do usuário">
@@ -106,6 +111,7 @@ export function AppLayout() {
             <Menu.Dropdown>
               <Menu.Label>{me.roleLabel}</Menu.Label>
               <Menu.Item component={Link} to="/perfil" leftSection={<IconUserCircle size={16} />}>Meu perfil</Menu.Item>
+              <Menu.Item component={Link} to="/notificacoes" leftSection={<IconBell size={16} />}>Notificações</Menu.Item>
               {me.organizations.length > 1 && (
                 <>
                   <Menu.Divider />
@@ -128,6 +134,7 @@ export function AppLayout() {
               </Menu.Item>
             </Menu.Dropdown>
           </Menu>
+          </Group>
         </Group>
       </AppShell.Header>
 

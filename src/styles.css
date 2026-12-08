@@ -234,3 +234,26 @@ body {
   .org-brand[data-size='md'] .org-logo img { max-width: 110px !important; }
   .org-brand[data-size='md'] .org-brand-name { padding-left: 8px; font-size: 15px; }
 }
+
+/* ───────────── Notificações, agenda e tarefas (Parte 8) ───────────── */
+.notification-item { padding: 10px 14px; border-bottom: 1px solid var(--mantine-color-gray-2); position: relative; }
+.notification-item:last-child { border-bottom: 0; }
+.notification-item:has([data-unread]) { background: var(--mantine-color-brand-0); }
+.notification-row[data-resolved] { opacity: 0.6; }
+.notification-row .unread-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mantine-color-red-6); flex: 0 0 auto; margin-top: 6px; }
+
+.agenda-row { display: block; width: 100%; padding: 10px 8px; border-bottom: 1px solid var(--mantine-color-gray-2); border-radius: 6px; }
+.agenda-row:hover, .task-row:hover { background: var(--mantine-color-gray-0); }
+.agenda-date { width: 64px; flex: 0 0 auto; text-align: center; }
+
+.task-row { padding: 10px 8px; border-bottom: 1px solid var(--mantine-color-gray-2); border-radius: 6px; }
+.task-row[data-finished] { opacity: 0.75; }
+
+.month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.month-cell { min-height: 92px; border: 1px solid var(--mantine-color-gray-3); border-radius: 6px; padding: 4px; display: flex; flex-direction: column; gap: 2px; background: #fff; }
+.month-cell[data-outside] { background: var(--mantine-color-gray-0); }
+.month-cell[data-today] { border-color: var(--mantine-color-brand-6); box-shadow: inset 0 0 0 1px var(--mantine-color-brand-6); }
+.month-chip { display: block; width: 100%; border-left: 3px solid; padding: 1px 4px; border-radius: 3px; background: var(--mantine-color-gray-1); }
+.month-chip[data-overdue] { background: var(--mantine-color-red-0); }
+@media (max-width: 640px) { .month-cell { min-height: 64px; } }
+@media (min-width: 62em) { .dashboard-agenda { grid-column: span 2; } }
