@@ -61,6 +61,10 @@ export const PERMISSIONS = [
   'tasks.write',
   /** Ver e conduzir as tarefas de toda a equipe. */
   'tasks.manage',
+  /** Consultar o financeiro: contas a pagar e a receber, taxas de clientes e fluxo de caixa. */
+  'finance.read',
+  /** Lançar contas, parcelar, dar baixa e configurar categorias financeiras. */
+  'finance.write',
   'audit.read',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
