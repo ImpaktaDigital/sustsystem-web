@@ -257,3 +257,11 @@ body {
 .month-chip[data-overdue] { background: var(--mantine-color-red-0); }
 @media (max-width: 640px) { .month-cell { min-height: 64px; } }
 @media (min-width: 62em) { .dashboard-agenda { grid-column: span 2; } }
+
+/* ───────────── Financeiro (Fase 8C) ───────────── */
+.chart-tooltip { position: absolute; top: 8px; transform: translateX(-50%); min-width: 200px; background: #fff; border: 1px solid var(--mantine-color-gray-3); border-radius: 8px; padding: 8px 10px; box-shadow: 0 4px 14px rgba(0,0,0,.08); pointer-events: none; }
+.installment-row { padding: 10px 8px; border-bottom: 1px solid var(--mantine-color-gray-2); }
+.installment-row:last-child { border-bottom: 0; }
+.installment-row:hover { background: var(--mantine-color-gray-0); }
+.installment-row[data-late] { box-shadow: inset 3px 0 0 var(--mantine-color-red-6); }
+.finance-tile { height: 100%; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidCnpj, isValidCpf, formatDocument, utmZoneFor, permissionsFor, deadlineStage, daysBetween, dueText } from './index';
+import { isValidCnpj, isValidCpf, formatDocument, utmZoneFor, permissionsFor, deadlineStage, daysBetween, dueText, splitAmount, sumMoney, installmentSchedule } from './index';
 
 describe('documentos', () => {
   it('valida CPF', () => {
@@ -63,5 +63,29 @@ describe('prazos e notificações', () => {
     for (const role of ['ADMIN', 'MANAGER', 'ENGINEER', 'FIELD_TECH'] as const) expect(permissionsFor(role)).toContain('tasks.write');
     expect(permissionsFor('MANAGER')).toContain('tasks.manage');
     expect(permissionsFor('ENGINEER')).not.toContain('tasks.manage');
+  });
+});
+
+describe('financeiro', () => {
+  it('divide o total em parcelas com centavos exatos', () => {
+    expect(splitAmount(100, 3)).toEqual([33.34, 33.33, 33.33]);
+    expect(sumMoney(splitAmount(1234.56, 7))).toBe(1234.56);
+    expect(splitAmount(0.05, 3)).toEqual([0.02, 0.02, 0.01]);
+    expect(splitAmount(10, 0)).toEqual([]);
+  });
+
+  it('vencimentos mensais mantêm o dia (ajustado ao fim do mês)', () => {
+    expect(installmentSchedule('2026-01-31', 4)).toEqual(['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30']);
+    expect(installmentSchedule('2026-12-10', 3, 2)).toEqual(['2026-12-10', '2027-02-10', '2027-04-10']);
+  });
+
+  it('soma sem erro de ponto flutuante', () => {
+    expect(sumMoney([0.1, 0.2])).toBe(0.3);
+    expect(sumMoney(['10.10', 5.05])).toBe(15.15);
+  });
+
+  it('financeiro é exclusivo do administrador por padrão', () => {
+    expect(permissionsFor('ADMIN')).toEqual(expect.arrayContaining(['finance.read', 'finance.write']));
+    for (const role of ['MANAGER', 'ENGINEER', 'FIELD_TECH', 'CLIENT'] as const) expect(permissionsFor(role)).not.toContain('finance.read');
   });
 });

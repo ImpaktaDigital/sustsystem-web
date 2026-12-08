@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBuildingCommunity, IconBuildingFactory2, IconChevronDown, IconLayoutDashboard, IconLogout, IconSwitchHorizontal,
-  IconBell, IconCalendarDue, IconCertificate, IconChecklist, IconDeviceMobile, IconFiles, IconFolders, IconBuildingBank, IconPalette, IconUserCircle, IconPolygon, IconUsers, IconUsersGroup,
+  IconBell, IconCalendarDue, IconCash, IconCertificate, IconChecklist, IconDeviceMobile, IconFiles, IconFolders, IconBuildingBank, IconPalette, IconUserCircle, IconPolygon, IconUsers, IconUsersGroup,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -31,6 +31,7 @@ const NAV: NavItem[] = [
   { to: '/levantamentos', label: 'Levantamentos', icon: <IconDeviceMobile size={18} />, permissions: ['surveys.review'] },
   { to: '/documentos', label: 'Documentos', icon: <IconFiles size={18} />, permissions: ['documents.read'] },
   { to: '/licenciamento', label: 'Licenciamento', icon: <IconCertificate size={18} />, permissions: ['processes.read'] },
+  { to: '/financeiro', label: 'Financeiro', icon: <IconCash size={18} />, permissions: ['finance.read'] },
   { to: '/usuarios', label: 'Equipe e usuários', icon: <IconUsers size={18} />, permissions: ['users.read'] },
   { to: '/configuracoes/tipos-de-area', label: 'Tipos de área, símbolos e linhas', icon: <IconPolygon size={18} />, permissions: ['area_types.manage'] },
   { to: '/configuracoes/categorias-de-documento', label: 'Categorias de documento', icon: <IconFolders size={18} />, permissions: ['documents.categories'] },

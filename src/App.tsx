@@ -23,6 +23,7 @@ import { OrganizationsPage } from './pages/platform/OrganizationsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { AgendaPage } from './pages/agenda/AgendaPage';
+import { FinancePage } from './pages/finance/FinancePage';
 import { TasksPage } from './pages/tasks/TasksPage';
 import { BrandingPage } from './pages/settings/BrandingPage';
 import { AreaTypesPage } from './pages/settings/AreaTypesPage';
@@ -106,6 +107,7 @@ export function App() {
         <Route path="notificacoes" element={<NotificationsPage />} />
         <Route path="agenda" element={<AgendaPage />} />
         <Route path="tarefas" element={<Guard permissions={['tasks.write']}><TasksPage /></Guard>} />
+        <Route path="financeiro" element={<Guard permissions={['finance.read']}><FinancePage /></Guard>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
