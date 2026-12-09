@@ -265,3 +265,29 @@ body {
 .installment-row:hover { background: var(--mantine-color-gray-0); }
 .installment-row[data-late] { box-shadow: inset 3px 0 0 var(--mantine-color-red-6); }
 .finance-tile { height: 100%; }
+
+/* Inventário florestal */
+.plot-row { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.plot-row:hover { background: var(--mantine-color-gray-0); }
+.plot-row[data-active] { background: var(--mantine-color-blue-0); box-shadow: inset 3px 0 0 var(--mantine-color-blue-6); }
+.trees-card tr[data-muted] td { color: var(--mantine-color-dimmed); }
+.tree-entry { padding: 10px; border: 1px dashed var(--mantine-color-gray-4); border-radius: 8px; background: var(--mantine-color-gray-0); }
+.forest-report { max-width: 980px; font-size: 13px; line-height: 1.5; }
+.forest-report .report-title { margin: 0 0 4px; font-size: 20px; }
+.forest-report .report-meta { color: var(--mantine-color-dimmed); margin-top: 0; }
+.forest-report .report-h { font-size: 15px; margin: 22px 0 8px; border-bottom: 1px solid var(--mantine-color-gray-3); padding-bottom: 4px; }
+.forest-report .report-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+.forest-report .report-table td, .forest-report .report-table th { border: 1px solid var(--mantine-color-gray-3); padding: 4px 6px; text-align: left; vertical-align: top; }
+.forest-report .report-table th { background: var(--mantine-color-gray-0); }
+.forest-report .report-table.compact { font-size: 11px; }
+.forest-report .report-table.compact td:not(:first-child):not(:nth-child(2)) { text-align: right; }
+.forest-report .report-table:not(.compact) td:first-child { width: 42%; }
+.forest-report .report-foot { color: var(--mantine-color-dimmed); font-size: 11px; margin-top: 24px; }
+@media print {
+  .no-print, .mantine-AppShell-header, .mantine-AppShell-navbar, .mantine-Breadcrumbs-root, .page-title, .mantine-Alert-root { display: none !important; }
+  .mantine-AppShell-main { padding: 0 !important; }
+  .forest-report { max-width: none; }
+  .forest-report .report-table tr { break-inside: avoid; }
+}
+.list-card { text-decoration: none; color: inherit; transition: border-color .15s; }
+.list-card:hover { border-color: var(--mantine-color-blue-4); }
