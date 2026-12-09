@@ -24,6 +24,8 @@ import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { AgendaPage } from './pages/agenda/AgendaPage';
 import { FinancePage } from './pages/finance/FinancePage';
+import { InventoriesPage } from './pages/forest/InventoriesPage';
+import { InventoryPage } from './pages/forest/InventoryPage';
 import { TasksPage } from './pages/tasks/TasksPage';
 import { BrandingPage } from './pages/settings/BrandingPage';
 import { AreaTypesPage } from './pages/settings/AreaTypesPage';
@@ -108,6 +110,8 @@ export function App() {
         <Route path="agenda" element={<AgendaPage />} />
         <Route path="tarefas" element={<Guard permissions={['tasks.write']}><TasksPage /></Guard>} />
         <Route path="financeiro" element={<Guard permissions={['finance.read']}><FinancePage /></Guard>} />
+        <Route path="inventarios" element={<Guard permissions={['forest.read']}><InventoriesPage /></Guard>} />
+        <Route path="inventarios/:id" element={<Guard permissions={['forest.read']}><InventoryPage /></Guard>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

@@ -880,3 +880,124 @@ export interface CashflowMonth {
   net: number; cumulative: number;
 }
 export interface Cashflow { current: string; months: CashflowMonth[] }
+
+// ───────────── Fase 8D — Inventário florestal ─────────────
+
+import type {
+  ForestPurpose, InventoryResults, InventoryStatus, MeasurePoint, PlotShape, SamplingMethod, ThreatCategory, TreeCondition, UseGroup, VolumeEquation,
+} from '../lib/shared';
+
+export interface SpeciesSummary {
+  id: number;
+  name: string;
+  author: string;
+  family: string | null;
+  vernacular: string[];
+  lifeForms: string[];
+  threat: ThreatCategory | null;
+  threatSource: string | null;
+  stateThreats: Record<string, string> | null;
+  endemic: boolean;
+  states: string[];
+  domains: string[];
+  synonym?: string | null;
+}
+
+export interface SpeciesStatus { species: number; threatened: number; updatedAt: string | null; importing: boolean; photoIdentification: boolean }
+
+export interface IdentifyResult {
+  score: number;
+  name: string;
+  author: string;
+  family: string | null;
+  commonNames: string[];
+  taxon: SpeciesSummary | null;
+  occursInState: boolean | null;
+}
+
+export interface IdentifyResponse { results: IdentifyResult[]; remaining: number | null; message?: string; attribution?: string }
+
+export interface ForestPlot {
+  id: string;
+  inventoryId: string;
+  code: string;
+  area: number;
+  geometry: { type: 'Point'; coordinates: [number, number] } | { type: 'Polygon'; coordinates: number[][][] } | null;
+  accuracy: number | null;
+  stratum: string | null;
+  measuredAt: string | null;
+  notes: string | null;
+  collectedBy: PersonRef | null;
+  treeCount: number;
+}
+
+export interface ForestInventory {
+  id: string;
+  enterpriseId: string;
+  processId: string | null;
+  title: string;
+  purpose: ForestPurpose;
+  status: InventoryStatus;
+  method: SamplingMethod;
+  plotShape: PlotShape;
+  plotDimA: number;
+  plotDimB: number | null;
+  plotArea: number;
+  totalArea: number;
+  areaId: string | null;
+  measurePoint: MeasurePoint;
+  measuresCircumference: boolean;
+  minDiameter: number;
+  confidence: number;
+  targetError: number;
+  volumeEquation: VolumeEquation | null;
+  woodDensity: number | null;
+  stackingFactor: number | null;
+  classWidth: number;
+  state: string | null;
+  biome: string | null;
+  vegetationType: string | null;
+  useGroups: Record<string, UseGroup>;
+  notes: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  enterprise: { id: string; name: string; city: string | null; state: string | null };
+  process?: { id: string; title: string; processNumber: string | null } | null;
+  responsible: PersonRef | null;
+  createdBy?: PersonRef | null;
+  plotCount?: number;
+  treeCount?: number;
+}
+
+export interface ForestInventoryDetail extends ForestInventory {
+  plots: ForestPlot[];
+  population: { name: string; areaHa: number; geometry: { type: 'Polygon'; coordinates: number[][][] } } | null;
+}
+
+export interface ForestTree {
+  id: string;
+  plotId: string;
+  number: number;
+  taxonId: number | null;
+  morphoName: string | null;
+  vernacularName: string | null;
+  diameters: number[];
+  height: number | null;
+  condition: TreeCondition;
+  identification: { source: string; score: number; name: string } | null;
+  notes: string | null;
+  plot: { code: string };
+  taxon: {
+    id: number; canonicalName: string; scientificName: string; family: string | null; vernacular: string[];
+    threat: ThreatCategory | null; threatSource: string | null; stateThreats: Record<string, string> | null; endemic: boolean;
+  } | null;
+}
+
+export interface InventoryResultsResponse {
+  inventory: ForestInventory;
+  results: Omit<InventoryResults, 'warnings'> & { warnings: Array<InventoryResults['warnings'][number] & { plotCode: string }> };
+  species: Record<string, { taxonId: number | null; vernacular: string | null; author: string; threatSource: string | null; stateThreat: string | null; endemic: boolean; useGroup: UseGroup }>;
+  products: Record<string, { volume: number; species: number }> | null;
+  generatedAt: string;
+}
