@@ -737,6 +737,19 @@ export interface NotificationPreferences {
   emailDigest: boolean;
   mutedCategories: NotificationCategory[];
   lastDigestAt: string | null;
+  pushEnabled: boolean;
+  quietHours: boolean;
+  quietStart: number;
+  quietEnd: number;
+}
+
+export interface PushDevice {
+  id: string;
+  platform: 'ANDROID' | 'WEB';
+  label: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  lastSuccessAt: string | null;
 }
 
 export interface AgendaItem {

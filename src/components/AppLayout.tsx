@@ -1,18 +1,19 @@
 import { AppShell, Avatar, Badge, Burger, Group, Menu, NavLink, ScrollArea, Stack, Text, UnstyledButton } from '@mantine/core';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBuildingCommunity, IconBuildingFactory2, IconChevronDown, IconLayoutDashboard, IconLogout, IconSwitchHorizontal,
   IconBell, IconCalendarDue, IconCash, IconCertificate, IconChecklist, IconDeviceMobile, IconFiles, IconFolders, IconBuildingBank, IconPalette, IconUserCircle, IconPolygon, IconTrees, IconUsers, IconUsersGroup,
 } from '@tabler/icons-react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import type { Permission } from '../lib/shared';
 import { Logo } from './Logo';
 import { notifyError } from './notify';
 import { NotificationBell } from '../notifications/NotificationBell';
+import { listenPushMessages, renewPush } from '../notifications/push';
 
 interface NavItem {
   to: string;
@@ -51,6 +52,17 @@ export function AppLayout() {
   const { me, can, logout, switchOrganization } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  // Push: renova o vínculo deste navegador com a conta e atualiza o sino na hora em que um aviso chega.
+  const userId = me?.user.id;
+  useEffect(() => {
+    if (!userId) return;
+    void renewPush().catch(() => undefined);
+    return listenPushMessages({
+      onPush: () => void queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+      onOpen: (link) => navigate(link),
+    });
+  }, [userId, queryClient, navigate]);
   // Levantamentos aguardando triagem (atualiza a cada minuto)
   const pendingSurveys = useQuery({
     queryKey: ['surveys-pending'],

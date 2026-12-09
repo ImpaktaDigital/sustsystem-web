@@ -1,11 +1,13 @@
 import { ActionIcon, Anchor, Button, Divider, Group, Indicator, Popover, ScrollArea, Stack, Text } from '@mantine/core';
-import { IconBell, IconChecks } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
+import { IconBell, IconBellRinging, IconChecks } from '@tabler/icons-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { NotificationPage } from '../api/types';
 import { LoadingBlock } from '../components/common';
+import { notifyError, notifySuccess } from '../components/notify';
+import { enablePush, pushStatus } from './push';
 import { NotificationRow, useNotificationActions, useUnreadCount } from './ui';
 
 /** Sino do cabeçalho: contador de não lidas e as mais recentes. */
@@ -19,6 +21,17 @@ export function NotificationBell() {
     enabled: opened,
   });
   const total = count.data ?? 0;
+  const queryClient = useQueryClient();
+  const push = useQuery({ queryKey: ['push', 'status'], queryFn: pushStatus, staleTime: Infinity, enabled: opened });
+  const activate = useMutation({
+    mutationFn: enablePush,
+    onSuccess: (s) => {
+      queryClient.setQueryData(['push', 'status'], s);
+      void queryClient.invalidateQueries({ queryKey: ['push', 'devices'] });
+      if (s === 'on') notifySuccess('Pronto: os avisos chegam na hora, mesmo com a aba fechada');
+    },
+    onError: (e) => notifyError(e),
+  });
 
   return (
     <Popover opened={opened} onChange={setOpened} position="bottom-end" width={380} shadow="md" withinPortal>
@@ -39,6 +52,14 @@ export function NotificationBell() {
             Marcar todas como lidas
           </Button>
         </Group>
+        {push.data === 'off' && (
+          <Group justify="space-between" wrap="nowrap" px="md" py="xs" bg="var(--mantine-color-yellow-light)">
+            <Text fz="sm">Receba os avisos na hora, mesmo com a aba fechada.</Text>
+            <Button size="compact-sm" leftSection={<IconBellRinging size={14} />} loading={activate.isPending} onClick={() => activate.mutate()}>
+              Ativar
+            </Button>
+          </Group>
+        )}
         <Divider />
         <ScrollArea.Autosize mah={420}>
           {recent.isLoading ? <LoadingBlock /> : !recent.data?.items.length ? (

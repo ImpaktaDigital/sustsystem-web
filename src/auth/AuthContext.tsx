@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, refreshSession, session, type TokenResponse } from '../api/client';
+import { releasePush } from '../notifications/push';
 import type { Branding, Me } from '../api/types';
 import type { Permission } from '../lib/shared';
 
@@ -94,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: async (email, password) => startSession(await api.post<TokenResponse>('/auth/login', { email, password }, false)),
       signup: async (input) => startSession(await api.post<TokenResponse>('/auth/signup', input, false)),
       logout: async () => {
+        await releasePush().catch(() => undefined); // este navegador para de receber push da conta
         try { await api.post('/auth/logout'); } catch { /* já expirada */ }
         reset();
       },
