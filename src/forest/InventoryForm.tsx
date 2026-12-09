@@ -2,12 +2,12 @@ import { Alert, Anchor, Button, Divider, Group, Modal, NumberInput, SegmentedCon
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { Area, Enterprise, ForestInventory, ForestInventoryDetail, Paginated } from '../api/types';
 import { notifyError, notifySuccess } from '../components/notify';
 import {
-  equationIssues, FOREST_PURPOSE_LABELS, FOREST_PURPOSES, formatNumber, MEASURE_POINT_LABELS, plotArea, SAMPLING_METHOD_LABELS, SAMPLING_PRESETS,
+  equationIssues, FOREST_PURPOSE_LABELS, FOREST_PURPOSES, formatNumber, MEASURE_POINT_LABELS, plotArea, recommendedPlotArea, SAMPLING_METHOD_LABELS, samplingPreset, STATE_AGENCIES,
   VOLUME_MODEL_LABELS, VOLUME_MODELS, type ForestPurpose, type MeasurePoint, type PlotShape, type SamplingMethod, type VolumeEquation, type VolumeModelKind,
 } from '../lib/shared';
 
@@ -46,8 +46,8 @@ export const formValues = (i?: ForestInventory | null): InventoryFormValues => (
   measurePoint: i?.measurePoint ?? 'DAP',
   measuresCircumference: i?.measuresCircumference ?? true,
   minDiameter: i?.minDiameter ?? 5,
-  confidence: i?.confidence ?? 90,
-  targetError: i?.targetError ?? 10,
+  confidence: i?.confidence ?? samplingPreset(i?.purpose ?? 'SUPPRESSION', i?.state).confidence,
+  targetError: i?.targetError ?? samplingPreset(i?.purpose ?? 'SUPPRESSION', i?.state).targetError,
   state: i?.state ?? null,
   biome: i?.biome ?? null,
   vegetationType: i?.vegetationType ?? '',
@@ -61,13 +61,29 @@ export function SamplingFields({ v, set, enterpriseId }: { v: InventoryFormValue
   const areasQ = useQuery({ queryKey: ['areas', enterpriseId], queryFn: () => api.get<Area[]>(`/enterprises/${enterpriseId}/areas`), enabled: !!enterpriseId });
   const area = plotArea(v.plotShape, Number(v.plotDimA) || 0, v.plotShape === 'CIRCLE' ? null : Number(v.plotDimB) || 0);
   const point = v.measurePoint === 'DAP' ? 'CAP' : 'CNB';
-  const preset = SAMPLING_PRESETS[v.purpose];
+  const preset = samplingPreset(v.purpose, v.state);
+  const plotRange = recommendedPlotArea(v.state, v.biome);
+  // Trocar a UF reaplica o critério do estado, desde que o usuário não tenha ajustado os valores à mão.
+  const prevState = useRef(v.state);
+  useEffect(() => {
+    const before = samplingPreset(v.purpose, prevState.current);
+    prevState.current = v.state;
+    if (v.targetError === before.targetError && v.confidence === before.confidence) {
+      set('targetError', preset.targetError);
+      set('confidence', preset.confidence);
+    }
+  }, [v.state]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = Number(v.totalArea) > 0 && area > 0 ? (Number(v.totalArea) * 10_000) / area : null;
   return (
     <Stack gap="sm">
       <Select label="Finalidade" data={FOREST_PURPOSES.map((p) => ({ value: p, label: FOREST_PURPOSE_LABELS[p] }))} value={v.purpose} allowDeselect={false}
-        onChange={(p) => { const next = (p ?? 'SUPPRESSION') as ForestPurpose; set('purpose', next); set('targetError', SAMPLING_PRESETS[next].targetError); set('confidence', SAMPLING_PRESETS[next].confidence); }} />
-      <Text fz="xs" c="dimmed" mt={-6}>{preset.source}. Ajuste se o termo de referência do órgão pedir outro valor.</Text>
+        onChange={(p) => { const next = (p ?? 'SUPPRESSION') as ForestPurpose; set('purpose', next); const np = samplingPreset(next, v.state); set('targetError', np.targetError); set('confidence', np.confidence); }} />
+      <Text fz="xs" c="dimmed" mt={-6}>
+        {preset.source}.{' '}
+        {preset.generic
+          ? `Sem norma estadual cadastrada${v.state ? ` para ${v.state}` : ''}: confira o termo de referência ${v.state && STATE_AGENCIES[v.state] ? `da ${STATE_AGENCIES[v.state]}` : 'do órgão ambiental'}.`
+          : 'Ajuste se o termo de referência do órgão pedir outro valor.'}
+      </Text>
       <SimpleGrid cols={{ base: 1, sm: 3 }}>
         <Select label="Método" data={(['RANDOM', 'SYSTEMATIC', 'CENSUS'] as const).map((m) => ({ value: m, label: SAMPLING_METHOD_LABELS[m] }))} value={v.method} allowDeselect={false} onChange={(m) => set('method', (m ?? 'RANDOM') as SamplingMethod)} />
         <NumberInput label="Erro máximo admitido (%)" min={1} max={50} {...decimal} decimalScale={1} value={v.targetError} onChange={(x) => set('targetError', x)} disabled={v.method === 'CENSUS'} />
@@ -89,7 +105,7 @@ export function SamplingFields({ v, set, enterpriseId }: { v: InventoryFormValue
           )}
           <Stack gap={2} justify="flex-end">
             <Text fz="sm">Área da parcela: <b>{formatNumber(area, area % 1 ? 1 : 0)} m²</b></Text>
-            {['Caatinga', 'Cerrado'].includes(v.biome ?? '') && (area < 400 || area > 600) && <Text fz="xs" c="orange">O INEMA sugere 400 a 600 m² na Caatinga e no Cerrado</Text>}
+            {plotRange && (area < plotRange.min || area > plotRange.max) && <Text fz="xs" c="orange">{plotRange.source}</Text>}
           </Stack>
         </SimpleGrid>
       )}

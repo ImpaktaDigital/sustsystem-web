@@ -17,13 +17,42 @@ export const FOREST_PURPOSE_LABELS: Record<ForestPurpose, string> = {
   OTHER: 'Outro (critérios do órgão)',
 };
 
-/** Erro máximo admitido e probabilidade por finalidade, com a norma de referência. */
-export const SAMPLING_PRESETS: Record<ForestPurpose, { targetError: number; confidence: number; source: string }> = {
-  SUPPRESSION: { targetError: 10, confidence: 90, source: 'INEMA-BA, IN-ATD-002-00: supressão de vegetação nativa — erro máximo de 10% a 90% de probabilidade' },
-  MANAGEMENT_PLAN: { targetError: 20, confidence: 90, source: 'IN MMA nº 1/2009 e Resolução CONAMA nº 507/2024 (Caatinga) — erro máximo de 20% a 90% de probabilidade' },
-  PLANTED: { targetError: 10, confidence: 95, source: 'INEMA-BA, IN-ATD-002-00: florestas plantadas — erro máximo de 10% a 95% de probabilidade' },
-  OTHER: { targetError: 10, confidence: 90, source: 'Defina conforme o termo de referência do órgão' },
+export interface SamplingPreset { targetError: number; confidence: number; source: string; /** Critério geral (sem norma do estado cadastrada): confirmar no TR do órgão. */ generic: boolean }
+
+/** Órgão ambiental estadual (para orientar a conferência do termo de referência). */
+export const STATE_AGENCIES: Record<string, string> = {
+  CE: 'SEMACE', BA: 'INEMA', PE: 'CPRH', PB: 'SUDEMA', RN: 'IDEMA', PI: 'SEMARH-PI', MA: 'SEMA-MA', AL: 'IMA-AL', SE: 'ADEMA',
 };
+
+/**
+ * Critérios gerais por finalidade. Supressão sem norma estadual cadastrada usa o critério federal mais exigente
+ * (ICMBio IN nº 6/2024 e IBAMA: 10% a 95%), que atende também os órgãos que pedem 90%.
+ */
+export const SAMPLING_PRESETS: Record<ForestPurpose, SamplingPreset> = {
+  SUPPRESSION: { targetError: 10, confidence: 95, generic: true, source: 'Critério federal (ICMBio IN nº 6/2024; IBAMA): erro máximo de 10% a 95% de probabilidade' },
+  MANAGEMENT_PLAN: { targetError: 20, confidence: 90, generic: false, source: 'IN MMA nº 1/2009 e Resolução CONAMA nº 507/2024 (Caatinga): erro máximo de 20% a 90% de probabilidade' },
+  PLANTED: { targetError: 10, confidence: 95, generic: true, source: 'Critério usual para florestas plantadas: erro máximo de 10% a 95% de probabilidade' },
+  OTHER: { targetError: 10, confidence: 90, generic: true, source: 'Defina conforme o termo de referência do órgão' },
+};
+
+/** Normas estaduais cadastradas (substituem o critério geral da finalidade). */
+const STATE_PRESETS: Record<string, Partial<Record<ForestPurpose, SamplingPreset>>> = {
+  BA: {
+    SUPPRESSION: { targetError: 10, confidence: 90, generic: false, source: 'INEMA-BA, IN-ATD-002-00: supressão de vegetação nativa — erro máximo de 10% a 90% de probabilidade' },
+    PLANTED: { targetError: 10, confidence: 95, generic: false, source: 'INEMA-BA, IN-ATD-002-00: florestas plantadas — erro máximo de 10% a 95% de probabilidade' },
+  },
+};
+
+/** Critério de erro/probabilidade para a finalidade na UF do inventário. */
+export function samplingPreset(purpose: ForestPurpose, state?: string | null): SamplingPreset {
+  return (state && STATE_PRESETS[state]?.[purpose]) || SAMPLING_PRESETS[purpose];
+}
+
+/** Faixa de área de parcela recomendada pelo órgão, quando houver (m²). */
+export function recommendedPlotArea(state: string | null | undefined, biome: string | null | undefined): { min: number; max: number; source: string } | null {
+  if (state === 'BA' && (biome === 'Caatinga' || biome === 'Cerrado')) return { min: 400, max: 600, source: 'O INEMA sugere 400 a 600 m² na Caatinga e no Cerrado' };
+  return null;
+}
 
 export const SAMPLING_METHODS = ['RANDOM', 'SYSTEMATIC', 'CENSUS'] as const;
 export type SamplingMethod = (typeof SAMPLING_METHODS)[number];
