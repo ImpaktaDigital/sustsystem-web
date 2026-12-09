@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  basalArea, capToD, chaveBiomassKg, equationIssues, equivalentDiameter, plotArea, processInventory, samplingStats, stemVolume, studentT,
+  recommendedPlotArea, samplingPreset, basalArea, capToD, chaveBiomassKg, equationIssues, equivalentDiameter, plotArea, processInventory, samplingStats, stemVolume, studentT,
   type InventorySettings, type TreeInput,
 } from './forest';
 
@@ -155,5 +155,15 @@ describe('processamento do inventário', () => {
     expect(x.sampling!.mean).toBeCloseTo((x.plots[0].gHa + x.plots[1].gHa) / 2, 9);
     expect(x.perHa.volume).toBeNull();
     expect(r.volumeMissing).toBe(0);
+  });
+});
+
+describe('critérios por UF', () => {
+  it('BA usa o INEMA; CE e demais usam o critério federal com aviso', () => {
+    expect(samplingPreset('SUPPRESSION', 'BA')).toMatchObject({ targetError: 10, confidence: 90, generic: false });
+    expect(samplingPreset('SUPPRESSION', 'CE')).toMatchObject({ targetError: 10, confidence: 95, generic: true });
+    expect(samplingPreset('MANAGEMENT_PLAN', 'CE')).toMatchObject({ targetError: 20, confidence: 90, generic: false });
+    expect(recommendedPlotArea('BA', 'Caatinga')?.min).toBe(400);
+    expect(recommendedPlotArea('CE', 'Caatinga')).toBeNull();
   });
 });
