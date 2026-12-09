@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidCnpj, isValidCpf, formatDocument, utmZoneFor, permissionsFor, deadlineStage, daysBetween, dueText, splitAmount, sumMoney, installmentSchedule } from './index';
+import { isValidCnpj, isValidCpf, formatDocument, utmZoneFor, permissionsFor, deadlineStage, daysBetween, dueText, splitAmount, sumMoney, installmentSchedule, inQuietHours, pushDecision, pushChannel, brasiliaHour } from './index';
 
 describe('documentos', () => {
   it('valida CPF', () => {
@@ -87,5 +87,26 @@ describe('financeiro', () => {
   it('financeiro é exclusivo do administrador por padrão', () => {
     expect(permissionsFor('ADMIN')).toEqual(expect.arrayContaining(['finance.read', 'finance.write']));
     for (const role of ['MANAGER', 'ENGINEER', 'FIELD_TECH', 'CLIENT'] as const) expect(permissionsFor(role)).not.toContain('finance.read');
+  });
+});
+
+describe('push', () => {
+  const prefs = { quietHours: true, quietStart: 22, quietEnd: 7 };
+  it('silêncio noturno atravessa a meia-noite', () => {
+    expect([21, 22, 23, 0, 6, 7].map((h) => inQuietHours(h, 22, 7))).toEqual([false, true, true, true, true, false]);
+    expect([12, 13, 14].map((h) => inQuietHours(h, 12, 14))).toEqual([true, true, false]);
+    expect(inQuietHours(3, 5, 5)).toBe(false);
+  });
+  it('crítico sempre toca; os demais esperam o fim do silêncio', () => {
+    expect(pushDecision('CRITICAL', 2, prefs)).toBe('send');
+    expect(pushDecision('WARNING', 2, prefs)).toBe('hold');
+    expect(pushDecision('INFO', 23, prefs)).toBe('hold');
+    expect(pushDecision('INFO', 9, prefs)).toBe('send');
+    expect(pushDecision('INFO', 23, { ...prefs, quietHours: false })).toBe('send');
+  });
+  it('canal pela severidade e hora de Brasília', () => {
+    expect(pushChannel('INFO')).toBe('avisos');
+    expect(pushChannel('WARNING')).toBe('urgentes');
+    expect(brasiliaHour(new Date('2026-12-10T02:30:00Z'))).toBe(23);
   });
 });

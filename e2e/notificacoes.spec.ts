@@ -77,7 +77,7 @@ test('gestor atribui tarefa; engenheira recebe no sino, abre, conclui e organiza
 
   // ── Central: marcar todas como lidas e preferências ──
   await page.goto('/notificacoes');
-  await expect(page.getByRole('heading', { name: 'Notificações' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Notificações', exact: true })).toBeVisible();
   // Abrir o aviso já o marcou como lido; se restarem outros (execuções anteriores), marca todos.
   const markAll = page.getByRole('button', { name: 'Marcar todas como lidas' });
   if (await markAll.isEnabled()) await markAll.click();

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import type { NotificationCategory, NotificationPage, NotificationPreferences } from '../../api/types';
+import { PushSettings } from '../../notifications/PushSettings';
 import { EmptyState, LoadingBlock, PageHeader } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { NOTIFICATION_CATEGORIES, NOTIFICATION_CATEGORY_LABELS } from '../../lib/shared';
@@ -72,7 +73,10 @@ export function NotificationsPage() {
           </Card>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 4 }}>
-          <PreferencesCard />
+          <Stack gap="md">
+            <PushSettings />
+            <PreferencesCard />
+          </Stack>
         </Grid.Col>
       </Grid>
     </>
