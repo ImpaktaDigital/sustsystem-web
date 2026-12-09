@@ -45,8 +45,10 @@ test('engenheira cria inventário, importa planilha, lança árvore e emite o re
   await modal.getByRole('textbox', { name: 'Largura (m)' }).fill('20');
   await modal.getByRole('textbox', { name: 'Comprimento (m)' }).fill('25');
   await modal.getByRole('textbox', { name: 'Área da população (ha)' }).fill('12,5');
-  await modal.getByRole('textbox', { name: 'UF' }).fill('BA');
-  await page.getByRole('option', { name: 'BA', exact: true }).click();
+  await modal.getByRole('textbox', { name: 'UF' }).fill('CE');
+  await page.getByRole('option', { name: 'CE', exact: true }).click();
+  await expect(modal.getByText(/confira o termo de referência da SEMACE/)).toBeVisible();
+  await expect(modal.getByRole('textbox', { name: 'Probabilidade' })).toHaveValue('95%');
   await shot(page, 'inv-01-novo');
   await modal.getByRole('button', { name: 'Criar inventário' }).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
