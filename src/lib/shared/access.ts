@@ -65,6 +65,12 @@ export const PERMISSIONS = [
   'finance.read',
   /** Lançar contas, parcelar, dar baixa e configurar categorias financeiras. */
   'finance.write',
+  /** Consultar inventários florestais e resultados (segue a visibilidade do empreendimento). */
+  'forest.read',
+  /** Criar e configurar inventários florestais (amostragem, equações), corrigir dados e emitir relatórios. */
+  'forest.write',
+  /** Medir parcelas e árvores em campo (app ou web). */
+  'forest.collect',
   'audit.read',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
@@ -76,11 +82,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'enterprises.read', 'enterprises.read_all', 'enterprises.write', 'enterprises.assign',
     'areas.write', 'area_types.manage', 'plants.issue', 'surveys.collect', 'surveys.review',
     'documents.read', 'documents.write', 'documents.categories',
-    'processes.read', 'processes.write', 'licensing.configure', 'tasks.write', 'tasks.manage', 'audit.read',
+    'processes.read', 'processes.write', 'licensing.configure', 'tasks.write', 'tasks.manage',
+    'forest.read', 'forest.write', 'forest.collect', 'audit.read',
   ],
   ENGINEER: ['users.read', 'clients.read', 'enterprises.read', 'enterprises.read_all', 'enterprises.write', 'areas.write', 'areas.validate', 'plants.issue',
-    'surveys.collect', 'surveys.review', 'documents.read', 'documents.write', 'documents.review', 'processes.read', 'processes.write', 'tasks.write'],
-  FIELD_TECH: ['enterprises.read', 'areas.write', 'surveys.collect', 'documents.read', 'documents.write', 'processes.read', 'tasks.write'],
+    'surveys.collect', 'surveys.review', 'documents.read', 'documents.write', 'documents.review', 'processes.read', 'processes.write', 'tasks.write',
+    'forest.read', 'forest.write', 'forest.collect'],
+  FIELD_TECH: ['enterprises.read', 'areas.write', 'surveys.collect', 'documents.read', 'documents.write', 'processes.read', 'tasks.write',
+    'forest.read', 'forest.collect'],
   CLIENT: [],
 };
 

@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBuildingCommunity, IconBuildingFactory2, IconChevronDown, IconLayoutDashboard, IconLogout, IconSwitchHorizontal,
-  IconBell, IconCalendarDue, IconCash, IconCertificate, IconChecklist, IconDeviceMobile, IconFiles, IconFolders, IconBuildingBank, IconPalette, IconUserCircle, IconPolygon, IconUsers, IconUsersGroup,
+  IconBell, IconCalendarDue, IconCash, IconCertificate, IconChecklist, IconDeviceMobile, IconFiles, IconFolders, IconBuildingBank, IconPalette, IconUserCircle, IconPolygon, IconTrees, IconUsers, IconUsersGroup,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -29,6 +29,7 @@ const NAV: NavItem[] = [
   { to: '/clientes', label: 'Clientes', icon: <IconBuildingCommunity size={18} />, permissions: ['clients.read'] },
   { to: '/empreendimentos', label: 'Empreendimentos', icon: <IconBuildingFactory2 size={18} />, permissions: ['enterprises.read'] },
   { to: '/levantamentos', label: 'Levantamentos', icon: <IconDeviceMobile size={18} />, permissions: ['surveys.review'] },
+  { to: '/inventarios', label: 'Inventário florestal', icon: <IconTrees size={18} />, permissions: ['forest.read'] },
   { to: '/documentos', label: 'Documentos', icon: <IconFiles size={18} />, permissions: ['documents.read'] },
   { to: '/licenciamento', label: 'Licenciamento', icon: <IconCertificate size={18} />, permissions: ['processes.read'] },
   { to: '/financeiro', label: 'Financeiro', icon: <IconCash size={18} />, permissions: ['finance.read'] },
