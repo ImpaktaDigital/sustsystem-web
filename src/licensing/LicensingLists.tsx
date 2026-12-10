@@ -16,6 +16,7 @@ import { ProcessFormModal } from './ProcessFormModal';
 import { LicenseStateBadge, ProcessStatusBadge, RenewalText, StageProgress } from './ui';
 import { ListPager } from '../components/ListPager';
 import { usePaging } from '../lib/paging';
+import { clickableRow } from '../a11y/clickableRow';
 
 interface Scope {
   enterpriseId?: string;
@@ -97,7 +98,7 @@ export function ProcessesList({ scope = {}, showEnterprise, situation: controlle
                 {items.map((p) => {
                   const late = isOpenProcess(p.status) && p.deadline && daysUntil(p.deadline) < 0;
                   return (
-                    <Table.Tr key={p.id} className="clickable-row" onClick={() => navigate(`/licenciamento/processos/${p.id}`)}>
+                    <Table.Tr key={p.id} {...clickableRow(() => navigate(`/licenciamento/processos/${p.id}`))}>
                       <Table.Td>
                         <Anchor component={Link} to={`/licenciamento/processos/${p.id}`} fz="sm" fw={600} onClick={(e) => e.stopPropagation()}>{p.title}</Anchor>
                         <Text fz="xs" c="dimmed">{[p.licenseType?.acronym, p.processNumber && `nº ${p.processNumber}`].filter(Boolean).join(' · ')}</Text>
@@ -200,7 +201,7 @@ export function LicensesList({ scope = {}, showEnterprise, situation: controlled
               </Table.Thead>
               <Table.Tbody>
                 {items.map((l) => (
-                  <Table.Tr key={l.id} className="clickable-row" onClick={() => setSelected(l.id)}>
+                  <Table.Tr key={l.id} {...clickableRow(() => setSelected(l.id))}>
                     <Table.Td>
                       <Anchor component="button" fz="sm" fw={600} onClick={(e) => { e.stopPropagation(); setSelected(l.id); }}>{l.number}</Anchor>
                       <Text fz="xs" c="dimmed">{l.licenseType ? `${l.licenseType.acronym} — ${l.licenseType.name}` : ''}</Text>

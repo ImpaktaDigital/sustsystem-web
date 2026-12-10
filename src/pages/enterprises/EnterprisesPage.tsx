@@ -11,6 +11,7 @@ import { UFS } from '../../components/AddressFields';
 import { EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../components/common';
 import { ListPager } from '../../components/ListPager';
 import { usePaging } from '../../lib/paging';
+import { clickableRow } from '../../a11y/clickableRow';
 
 export function EnterprisesPage() {
   const { can } = useAuth();
@@ -82,9 +83,9 @@ export function EnterprisesPage() {
               </Table.Thead>
               <Table.Tbody>
                 {data.items.map((e) => (
-                  <Table.Tr key={e.id} className="clickable-row" onClick={() => navigate(`/empreendimentos/${e.id}`)}>
+                  <Table.Tr key={e.id} {...clickableRow(() => navigate(`/empreendimentos/${e.id}`))}>
                     <Table.Td>
-                      <Text fz="sm" fw={600} component={Link} to={`/empreendimentos/${e.id}`} c="dark" style={{ textDecoration: 'none' }}>{e.name}</Text>
+                      <Text fz="sm" fw={600} component={Link} to={`/empreendimentos/${e.id}`} c="var(--mantine-color-text)" style={{ textDecoration: 'none' }}>{e.name}</Text>
                       <Text fz="xs" c="dimmed">{ENTERPRISE_TYPE_LABELS[e.type]}{e.code ? ` · ${e.code}` : ''}</Text>
                     </Table.Td>
                     <Table.Td><Text fz="sm">{e.client.tradeName || e.client.name}</Text></Table.Td>

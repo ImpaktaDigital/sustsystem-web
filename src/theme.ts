@@ -18,6 +18,8 @@ const slateBlue: MantineColorsTuple = [
 export function buildTheme(primary: string | null, secondary: string | null) {
   const tones = { brand: tonesOf(primary ?? DEFAULT_PRIMARY), accent: tonesOf(secondary ?? DEFAULT_SECONDARY) };
   const tuple = (hex: string | null, fallback: MantineColorsTuple) => (hex ? (shadesOf(hex) as unknown as MantineColorsTuple) : fallback);
+  // Tons claros (≈ 50% para o branco) para texto sobre fundo escuro
+  const darkText = { brand: shadesOf(primary ?? DEFAULT_PRIMARY)[3], accent: shadesOf(secondary ?? DEFAULT_SECONDARY)[3] };
   // Só com marca clara: evita mudar a cor do texto dos demais botões (laranja, amarelo) no tema padrão
   const lightBrand = tones.brand.on !== '#ffffff' || tones.accent.on !== '#ffffff';
 
@@ -59,7 +61,18 @@ export function buildTheme(primary: string | null, secondary: string | null) {
       ])),
       '--mantine-color-anchor': tones.brand.text,
     },
-    dark: {},
+    // Modo escuro: textos/links da marca numa versão clara (o tom escuro some sobre o fundo escuro); fundos suaves escurecidos
+    dark: {
+      ...Object.fromEntries(Object.entries(darkText).flatMap(([name, light]) => [
+        [`--mantine-color-${name}-text`, light],
+        [`--mantine-color-${name}-light-color`, light],
+        [`--mantine-color-${name}-outline`, light],
+      ])),
+      '--mantine-color-anchor': darkText.brand,
+      '--brand-text': darkText.brand,
+      '--brand-soft': `color-mix(in srgb, ${tones.brand.solid} 22%, var(--mantine-color-dark-7))`,
+      '--accent-soft': `color-mix(in srgb, ${tones.accent.solid} 22%, var(--mantine-color-dark-7))`,
+    },
   });
 
   return { theme, resolver, tones };

@@ -13,7 +13,7 @@ export function ProductLogo({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
       <ThemeIcon size={icon} radius="md" color="brand" aria-hidden>
         <IconLeaf size={glyph} />
       </ThemeIcon>
-      <Text fw={750} fz={fz} c="brand.8" style={{ letterSpacing: 0.3 }}>SustSystem</Text>
+      <Text fw={750} fz={fz} c="var(--brand-text)" style={{ letterSpacing: 0.3 }}>SustSystem</Text>
     </Group>
   );
 }

@@ -14,6 +14,7 @@ import { Logo } from './Logo';
 import { notifyError } from './notify';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { listenPushMessages, renewPush } from '../notifications/push';
+import { AccessibilityMenu } from '../a11y/AccessibilityMenu';
 
 interface NavItem {
   to: string;
@@ -82,6 +83,7 @@ export function AppLayout() {
       leftSection={item.icon}
       rightSection={item.to === '/levantamentos' && pendingSurveys.data?.pending ? <Badge size="sm" circle color="orange">{pendingSurveys.data.pending}</Badge> : undefined}
       active={isActive(item.to)}
+      aria-current={isActive(item.to) ? 'page' : undefined}
       onClick={close}
       variant="light"
       className="nav-item"
@@ -99,6 +101,7 @@ export function AppLayout() {
 
   return (
     <AppShell header={{ height: 64 }} navbar={{ width: 250, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
+      <a href="#conteudo" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById('conteudo')?.focus(); }}>Pular para o conteúdo</a>
       <AppShell.Header>
         <div className="brand-strip" />
         <Group h={61} px="md" justify="space-between" wrap="nowrap">
@@ -108,6 +111,7 @@ export function AppLayout() {
           </Group>
 
           <Group gap="sm" wrap="nowrap">
+          <AccessibilityMenu />
           <NotificationBell />
           <Menu position="bottom-end" width={260} withinPortal>
             <Menu.Target>
@@ -152,7 +156,7 @@ export function AppLayout() {
         </Group>
       </AppShell.Header>
 
-      <AppShell.Navbar p="sm">
+      <AppShell.Navbar p="sm" component="nav" aria-label="Menu principal">
         <AppShell.Section grow component={ScrollArea}>
           <Stack gap={4}>{NAV.filter((i) => can(...(i.permissions ?? []))).map(renderItem)}</Stack>
           {me.user.isPlatformAdmin && (
@@ -163,11 +167,11 @@ export function AppLayout() {
           )}
         </AppShell.Section>
         <AppShell.Section>
-          <Text fz="xs" fw={600} px="sm" c="brand.8">{me.organization.name}</Text>
+          <Text fz="xs" fw={600} px="sm" c="var(--brand-text)">{me.organization.name}</Text>
         </AppShell.Section>
       </AppShell.Navbar>
 
-      <AppShell.Main>
+      <AppShell.Main id="conteudo" tabIndex={-1}>
         <Outlet />
       </AppShell.Main>
     </AppShell>

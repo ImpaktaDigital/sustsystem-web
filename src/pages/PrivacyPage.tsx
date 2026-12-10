@@ -77,6 +77,7 @@ export function PrivacyPage() {
                 <List.Item>Hospedagem da aplicação, do banco de dados e dos arquivos (Render, Supabase, Vercel).</List.Item>
                 <List.Item>Envio de e-mails transacionais (Brevo).</List.Item>
                 <List.Item>Mapas e endereços: OpenStreetMap, Esri (imagens de satélite), Nominatim e ViaCEP recebem as consultas de mapa e de endereço feitas pelo sistema.</List.Item>
+                <List.Item>Tradução para Libras: a versão web carrega o VLibras, ferramenta pública do Governo Federal (vlibras.gov.br); o botão dele pode ser ocultado no menu de acessibilidade.</List.Item>
                 <List.Item>Google Play Services para RA (ARCore), usado no escaneamento de ambientes, conforme a política de privacidade do Google.</List.Item>
               </List>
               <Text>Os dados de uma organização não são visíveis para outras organizações.</Text>

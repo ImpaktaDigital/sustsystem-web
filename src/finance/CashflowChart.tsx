@@ -49,7 +49,7 @@ export function CashflowChart({ months, current }: { months: CashflowMonth[]; cu
         <g clipPath={`url(#${clip})`}>
           {forecast > 0 && <rect x={x} y={topY} width={barW} height={h(forecast)} fill={color} fillOpacity={0.28} />}
           {realized > 0 && <rect x={x} y={y(realized)} width={barW} height={h(realized)} fill={color} />}
-          {realized > 0 && forecast > 0 && <rect x={x} y={y(realized) - 1} width={barW} height={2} fill="#fff" />}
+          {realized > 0 && forecast > 0 && <rect x={x} y={y(realized) - 1} width={barW} height={2} fill="var(--mantine-color-body)" />}
         </g>
         {forecast > 0 && <path d={path} fill="none" stroke={color} strokeWidth={1.2} strokeDasharray={realized > 0 ? undefined : '3 2'} />}
       </g>
@@ -96,23 +96,23 @@ export function CashflowChart({ months, current }: { months: CashflowMonth[]; cu
           <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Fluxo de caixa mensal: entradas e saídas, realizadas e previstas" onMouseLeave={() => setHover(null)}>
             {ticks.map((t) => (
               <g key={t}>
-                <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="#e9ecef" />
-                <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill="#666">{compact(t)}</text>
+                <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--mantine-color-default-border)" />
+                <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill="var(--mantine-color-dimmed)">{compact(t)}</text>
               </g>
             ))}
             {months.map((m, i) => {
               const cx = pad.l + slot * i + slot / 2;
               return (
                 <g key={m.month}>
-                  {hover === i && <rect x={pad.l + slot * i + 2} y={pad.t} width={slot - 4} height={plotH} fill="#f1f3f5" />}
+                  {hover === i && <rect x={pad.l + slot * i + 2} y={pad.t} width={slot - 4} height={plotH} fill="var(--mantine-color-default-hover)" />}
                   {bar(cx - barW - 1, m.received, m.receivableForecast + m.receivableLate, IN, `in-${m.month}`)}
                   {bar(cx + 1, m.paid, m.payableForecast + m.payableLate, OUT, `out-${m.month}`)}
-                  <text x={cx} y={H - 8} textAnchor="middle" fontSize={11} fill={m.month === current ? '#191919' : '#666'} fontWeight={m.month === current ? 700 : 400}>{label(m.month)}</text>
+                  <text x={cx} y={H - 8} textAnchor="middle" fontSize={11} fill={m.month === current ? 'var(--mantine-color-text)' : 'var(--mantine-color-dimmed)'} fontWeight={m.month === current ? 700 : 400}>{label(m.month)}</text>
                   <rect x={pad.l + slot * i} y={pad.t} width={slot} height={plotH} fill="transparent" onMouseEnter={() => setHover(i)} />
                 </g>
               );
             })}
-            <line x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} stroke="#adb5bd" />
+            <line x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} stroke="var(--mantine-color-gray-5)" />
           </svg>
           {hm && (
             <div className="chart-tooltip" style={{ left: `${((pad.l + slot * hover! + slot / 2) / W) * 100}%` }}>

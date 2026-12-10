@@ -5,7 +5,28 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1d5c3f" />
+    <meta name="color-scheme" content="light dark" />
     <title>SustSystem</title>
+    <script>
+      // Antes da primeira pintura: tema (claro/escuro/sistema) e preferências de acessibilidade, sem "piscar".
+      // Mesmas chaves de src/a11y/preferences.ts e do MantineProvider.
+      (function () {
+        var root = document.documentElement;
+        try {
+          var scheme = localStorage.getItem('mantine-color-scheme-value') || 'auto';
+          if (scheme === 'auto') scheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          root.setAttribute('data-mantine-color-scheme', scheme);
+          var p = JSON.parse(localStorage.getItem('sustsystem.a11y') || '{}');
+          if (p.fontScale && p.fontScale !== 1) root.style.fontSize = p.fontScale * 100 + '%';
+          if (p.highContrast) root.setAttribute('data-high-contrast', '');
+          if (p.underlineLinks) root.setAttribute('data-underline-links', '');
+          if (p.reduceMotion) root.setAttribute('data-reduce-motion', '');
+          root.setAttribute('data-vlibras', p.vlibras === false ? 'off' : 'on');
+        } catch (e) {
+          root.setAttribute('data-mantine-color-scheme', 'light');
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

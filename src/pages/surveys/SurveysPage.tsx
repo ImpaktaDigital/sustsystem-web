@@ -9,6 +9,7 @@ import { EmptyState, LoadingBlock, PageHeader } from '../../components/common';
 import { formatDateTime } from '../../lib/masks';
 import { MapView, type MapPoint } from '../../map/MapView';
 import { Paged } from '../../components/ListPager';
+import { clickableRow } from '../../a11y/clickableRow';
 
 export const SURVEY_STATUS_COLORS: Record<SurveyStatus, string> = { RECEIVED: 'orange', APPROVED: 'forest', REJECTED: 'red' };
 
@@ -54,7 +55,7 @@ export function SurveysPage() {
                   </Table.Thead>
                   <Table.Tbody>
                     {rows.map((s) => (
-                      <Table.Tr key={s.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/levantamentos/${s.id}`)}>
+                      <Table.Tr key={s.id} {...clickableRow(() => navigate(`/levantamentos/${s.id}`))}>
                         <Table.Td>
                           <Group gap={6} wrap="nowrap"><IconDeviceMobile size={16} color="var(--mantine-color-dimmed)" /><Text fz="sm" fw={600}>{s.title}</Text></Group>
                           {s.preRegistration?.projectHint && <Text fz="xs" c="dimmed">Projeto: {s.preRegistration.projectHint}</Text>}

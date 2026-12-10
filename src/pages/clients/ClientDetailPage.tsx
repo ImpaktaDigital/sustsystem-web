@@ -18,6 +18,7 @@ import { formatDocument } from '../../lib/shared';
 import { NotFoundPage } from '../NotFoundPage';
 import { ContactModal } from './ContactModal';
 import { Paged } from '../../components/ListPager';
+import { clickableRow } from '../../a11y/clickableRow';
 
 /** Detalhe do cliente: dados, contatos, empreendimentos e histórico (US12, US14). */
 export function ClientDetailPage() {
@@ -197,7 +198,7 @@ export function ClientDetailPage() {
               <Table highlightOnHover verticalSpacing="sm">
                 <Table.Tbody>
                   {rows.map((e) => (
-                    <Table.Tr key={e.id} className="clickable-row" onClick={() => navigate(`/empreendimentos/${e.id}`)}>
+                    <Table.Tr key={e.id} {...clickableRow(() => navigate(`/empreendimentos/${e.id}`))}>
                       <Table.Td>
                         <Text fz="sm" fw={600}>{e.name}</Text>
                         <Text fz="xs" c="dimmed">{ENTERPRISE_TYPE_LABELS[e.type]}</Text>

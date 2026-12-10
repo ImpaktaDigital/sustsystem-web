@@ -28,6 +28,7 @@ import {
 } from '../../lib/shared';
 import { NotFoundPage } from '../NotFoundPage';
 import { Paged } from '../../components/ListPager';
+import { clickableRow } from '../../a11y/clickableRow';
 
 const STAGE_COLORS: Record<StageStatus, string> = { PENDING: 'gray', IN_PROGRESS: 'blue', DONE: 'forest', SKIPPED: 'gray' };
 const EVENT_COLORS: Record<ProcessEventKind, string> = {
@@ -301,7 +302,7 @@ export function ProcessDetailPage() {
                 <Table verticalSpacing="sm" highlightOnHover>
                   <Table.Tbody>
                     {rows.map((l) => (
-                      <Table.Tr key={l.id} className="clickable-row" onClick={() => setOpenLicense(l.id)}>
+                      <Table.Tr key={l.id} {...clickableRow(() => setOpenLicense(l.id))}>
                         <Table.Td><Text fz="sm" fw={600}>{l.number}</Text><Text fz="xs" c="dimmed">{l.licenseType?.name}</Text></Table.Td>
                         <Table.Td><LicenseStateBadge license={l} /></Table.Td>
                         <Table.Td><Text fz="sm">{l.expiresAt ? `Validade ${formatDay(l.expiresAt)}` : 'Sem validade'}</Text><RenewalText license={l} /></Table.Td>

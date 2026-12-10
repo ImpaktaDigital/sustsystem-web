@@ -13,6 +13,7 @@ import { DocumentFormModal } from './DocumentFormModal';
 import { DocumentStatusBadge, DueText, ExpiryText } from './ui';
 import { ListPager } from '../components/ListPager';
 import { usePaging } from '../lib/paging';
+import { clickableRow } from '../a11y/clickableRow';
 
 const SITUATIONS: Array<{ value: DocumentSituation | 'all'; label: string; key: keyof DocumentSummary; color?: string }> = [
   { value: 'all', label: 'Todos', key: 'total' },
@@ -123,7 +124,7 @@ export function DocumentsPanel({ clientId, enterpriseId, processId, licenseId, s
               </Table.Thead>
               <Table.Tbody>
                 {items.map((d) => (
-                  <Table.Tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => setSelected(d.id)}>
+                  <Table.Tr key={d.id} {...clickableRow(() => setSelected(d.id))}>
                     <Table.Td>
                       <Group gap={8} wrap="nowrap">
                         <IconFileText size={18} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0 }} />

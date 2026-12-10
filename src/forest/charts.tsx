@@ -50,8 +50,8 @@ export function DiameterChart({ classes, unit }: { classes: DiameterClass[]; uni
           <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Distribuição diamétrica: árvores por hectare por classe de diâmetro" onMouseLeave={() => setHover(null)}>
             {[0, 0.5, 1].map((t) => (
               <g key={t}>
-                <line x1={pad.l} x2={W - pad.r} y1={y(t * top)} y2={y(t * top)} stroke="#e9ecef" />
-                <text x={pad.l - 6} y={y(t * top) + 4} textAnchor="end" fontSize={11} fill="#868e96">{fmt(t * top)}</text>
+                <line x1={pad.l} x2={W - pad.r} y1={y(t * top)} y2={y(t * top)} stroke="var(--mantine-color-default-border)" />
+                <text x={pad.l - 6} y={y(t * top) + 4} textAnchor="end" fontSize={11} fill="var(--mantine-color-dimmed)">{fmt(t * top)}</text>
               </g>
             ))}
             {classes.map((c, i) => {
@@ -61,13 +61,13 @@ export function DiameterChart({ classes, unit }: { classes: DiameterClass[]; uni
                   <rect x={pad.l + i * slot} y={pad.t} width={slot} height={plotH} fill="transparent" />
                   {c.nHa > 0 && <path d={roundedTop(x, y(c.nHa), barW, y(0))} fill={COLOR} opacity={hover === null || hover === i ? 1 : 0.55} />}
                   {(classes.length <= 12 || i % Math.ceil(classes.length / 12) === 0) && (
-                    <text x={x + barW / 2} y={H - pad.b + 14} textAnchor="middle" fontSize={10} fill="#868e96">{label(c)}</text>
+                    <text x={x + barW / 2} y={H - pad.b + 14} textAnchor="middle" fontSize={10} fill="var(--mantine-color-dimmed)">{label(c)}</text>
                   )}
                 </g>
               );
             })}
-            <line x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} stroke="#adb5bd" />
-            <text x={pad.l + plotW / 2} y={H - 4} textAnchor="middle" fontSize={11} fill="#868e96">Classe de {unit} (cm)</text>
+            <line x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} stroke="var(--mantine-color-gray-5)" />
+            <text x={pad.l + plotW / 2} y={H - 4} textAnchor="middle" fontSize={11} fill="var(--mantine-color-dimmed)">Classe de {unit} (cm)</text>
           </svg>
           {hc && hover !== null && (
             <div className="chart-tooltip" style={{ left: `${((pad.l + (hover + 0.5) * slot) / W) * 100}%` }}>
@@ -106,7 +106,7 @@ export function IviChart({ rows, top = 12 }: { rows: PhytoRow[]; top?: number })
           {data.map((r) => (
             <div key={r.taxonKey} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, 38%) 1fr 48px', alignItems: 'center', gap: 8, marginBottom: 4 }}>
               <Text fz="xs" fs={isTaxon(r.taxonKey) ? 'italic' : undefined} lineClamp={1} title={r.name}>{r.name}</Text>
-              <div style={{ height: 12, background: 'var(--mantine-color-gray-1)', borderRadius: 4 }}>
+              <div style={{ height: 12, background: 'var(--mantine-color-default-hover)', borderRadius: 4 }}>
                 <div style={{ width: `${((r.ivi / 3) / max) * 100}%`, height: '100%', background: r.dead ? '#adb5bd' : COLOR, borderRadius: 4 }} />
               </div>
               <Text fz="xs" ta="right">{formatNumber(r.ivi / 3, 1)}</Text>
