@@ -1,4 +1,4 @@
-import { Button, Card, Group, Pagination, SegmentedControl, Select, Table, Text, TextInput } from '@mantine/core';
+import { Button, Card, Group, SegmentedControl, Select, Table, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -9,8 +9,8 @@ import { ENTERPRISE_TYPE_LABELS, type Enterprise, type Paginated } from '../../a
 import { useAuth } from '../../auth/AuthContext';
 import { UFS } from '../../components/AddressFields';
 import { EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../components/common';
-
-const PAGE_SIZE = 20;
+import { ListPager } from '../../components/ListPager';
+import { usePaging } from '../../lib/paging';
 
 export function EnterprisesPage() {
   const { can } = useAuth();
@@ -19,13 +19,14 @@ export function EnterprisesPage() {
   const [status, setStatus] = useState('ACTIVE');
   const [type, setType] = useState<string | null>(null);
   const [state, setState] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, setPage, pageSize } = paging;
   const [debounced] = useDebouncedValue(search, 300);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['enterprises', { search: debounced, status, type, state, page }],
+    queryKey: ['enterprises', { search: debounced, status, type, state, page, pageSize }],
     queryFn: () =>
-      api.get<Paginated<Enterprise>>('/enterprises', { search: debounced, status: status === 'ALL' ? undefined : status, type, state, page, pageSize: PAGE_SIZE }),
+      api.get<Paginated<Enterprise>>('/enterprises', { search: debounced, status: status === 'ALL' ? undefined : status, type, state, page, pageSize }),
     placeholderData: keepPreviousData,
   });
 
@@ -97,12 +98,7 @@ export function EnterprisesPage() {
           </Table.ScrollContainer>
         )}
 
-        {data && data.total > PAGE_SIZE && (
-          <Group justify="space-between" p="md">
-            <Text fz="sm" c="dimmed">{data.total} empreendimentos</Text>
-            <Pagination total={Math.ceil(data.total / PAGE_SIZE)} value={page} onChange={setPage} size="sm" />
-          </Group>
-        )}
+        <ListPager paging={paging} total={data?.total} noun={['empreendimento', 'empreendimentos']} p="md" />
       </Card>
     </>
   );

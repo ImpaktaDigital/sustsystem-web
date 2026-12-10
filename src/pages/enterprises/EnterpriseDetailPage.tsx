@@ -19,6 +19,7 @@ import { LicensesList, ProcessesList } from '../../licensing/LicensingLists';
 import { DocumentsPanel } from '../../documents/DocumentsPanel';
 import { PhotosPanel } from './PhotosPanel';
 import { PlantsPanel } from '../plants/PlantsPanel';
+import { Paged } from '../../components/ListPager';
 
 /** Equipe atribuída ao empreendimento (define o acesso de técnicos de campo). */
 function TeamPanel({ enterprise }: { enterprise: Enterprise }) {
@@ -68,7 +69,9 @@ function TeamPanel({ enterprise }: { enterprise: Enterprise }) {
       ) : !assigned.length ? (
         <EmptyState>Ninguém atribuído.</EmptyState>
       ) : (
-        <Table><Table.Tbody>{assigned.map((u) => <Table.Tr key={u.id}><Table.Td>{u.name}</Table.Td><Table.Td c="dimmed">{u.email}</Table.Td></Table.Tr>)}</Table.Tbody></Table>
+        <Paged items={assigned} noun={['pessoa atribuída', 'pessoas atribuídas']}>{(rows) => (
+          <Table><Table.Tbody>{rows.map((u) => <Table.Tr key={u.id}><Table.Td>{u.name}</Table.Td><Table.Td c="dimmed">{u.email}</Table.Td></Table.Tr>)}</Table.Tbody></Table>
+        )}</Paged>
       )}
     </Card>
   );

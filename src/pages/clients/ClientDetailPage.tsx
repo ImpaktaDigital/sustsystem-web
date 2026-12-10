@@ -17,6 +17,7 @@ import { formatDateTime, maskPhone } from '../../lib/masks';
 import { formatDocument } from '../../lib/shared';
 import { NotFoundPage } from '../NotFoundPage';
 import { ContactModal } from './ContactModal';
+import { Paged } from '../../components/ListPager';
 
 /** Detalhe do cliente: dados, contatos, empreendimentos e histórico (US12, US14). */
 export function ClientDetailPage() {
@@ -146,13 +147,14 @@ export function ClientDetailPage() {
               )}
             </Group>
             {!client.contacts?.length ? <EmptyState>Nenhum contato cadastrado.</EmptyState> : (
+              <Paged items={client.contacts} noun={['contato', 'contatos']} p="md">{(rows) => (
               <Table.ScrollContainer minWidth={600}>
                 <Table verticalSpacing="sm">
                   <Table.Thead>
                     <Table.Tr><Table.Th>Nome</Table.Th><Table.Th>E-mail</Table.Th><Table.Th>Telefone</Table.Th>{writable && <Table.Th w={90} />}</Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
-                    {client.contacts.map((c) => (
+                    {rows.map((c) => (
                       <Table.Tr key={c.id}>
                         <Table.Td>
                           <Group gap={6}>
@@ -177,6 +179,7 @@ export function ClientDetailPage() {
                   </Table.Tbody>
                 </Table>
               </Table.ScrollContainer>
+              )}</Paged>
             )}
           </Card>
         </Tabs.Panel>
@@ -190,9 +193,10 @@ export function ClientDetailPage() {
               )}
             </Group>
             {!client.enterprises?.length ? <EmptyState>Nenhum empreendimento vinculado.</EmptyState> : (
+              <Paged items={client.enterprises} noun={['empreendimento', 'empreendimentos']} p="md">{(rows) => (
               <Table highlightOnHover verticalSpacing="sm">
                 <Table.Tbody>
-                  {client.enterprises.map((e) => (
+                  {rows.map((e) => (
                     <Table.Tr key={e.id} className="clickable-row" onClick={() => navigate(`/empreendimentos/${e.id}`)}>
                       <Table.Td>
                         <Text fz="sm" fw={600}>{e.name}</Text>
@@ -204,6 +208,7 @@ export function ClientDetailPage() {
                   ))}
                 </Table.Tbody>
               </Table>
+              )}</Paged>
             )}
           </Card>
         </Tabs.Panel>

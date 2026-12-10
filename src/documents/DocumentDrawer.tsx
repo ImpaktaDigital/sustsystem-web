@@ -19,6 +19,7 @@ import { formatDateTime } from '../lib/masks';
 import { DocumentFormModal } from './DocumentFormModal';
 import { checkDocumentFile, openDocumentVersion, uploadDocumentVersion } from './files';
 import { DocumentStatusBadge, ExpiryText, formatDay } from './ui';
+import { Paged } from '../components/ListPager';
 
 /** Detalhe do documento: dados, versões (abrir/baixar/enviar nova), revisão técnica, arquivamento e histórico. */
 export function DocumentDrawer({ documentId, onClose }: { documentId: string | null; onClose: () => void }) {
@@ -216,7 +217,7 @@ export function DocumentDrawer({ documentId, onClose }: { documentId: string | n
                     )}
                   </Card>
                 )}
-                {doc.versions.map((v, i) => (
+                <Paged items={doc.versions.map((v, i) => ({ v, i }))} noun={['arquivo', 'arquivos']} resetOn={[doc.id]}>{(rows) => rows.map(({ v, i }) => (
                   <Card withBorder padding="sm" key={v.id} opacity={i === 0 ? 1 : 0.85}>
                     <Group justify="space-between" wrap="nowrap" align="flex-start">
                       <div style={{ minWidth: 0 }}>
@@ -243,7 +244,7 @@ export function DocumentDrawer({ documentId, onClose }: { documentId: string | n
                       </Group>
                     </Group>
                   </Card>
-                ))}
+                ))}</Paged>
               </Stack>
             </Tabs.Panel>
 

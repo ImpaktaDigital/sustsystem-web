@@ -27,6 +27,7 @@ import {
   type ProcessEventKind, type ProcessStatus, type StageStatus,
 } from '../../lib/shared';
 import { NotFoundPage } from '../NotFoundPage';
+import { Paged } from '../../components/ListPager';
 
 const STAGE_COLORS: Record<StageStatus, string> = { PENDING: 'gray', IN_PROGRESS: 'blue', DONE: 'forest', SKIPPED: 'gray' };
 const EVENT_COLORS: Record<ProcessEventKind, string> = {
@@ -182,9 +183,10 @@ export function ProcessDetailPage() {
         <Tabs.Panel value="etapas">
           <Card withBorder padding={0}>
             {!p.stages.length ? <Text c="dimmed" ta="center" py="lg" fz="sm">Nenhuma etapa. Adicione as etapas deste processo abaixo.</Text> : (
+              <Paged items={p.stages.map((s, i) => ({ s, i }))} noun={['etapa', 'etapas']} p="sm">{(rows) => (
               <Table verticalSpacing="xs">
                 <Table.Tbody>
-                  {p.stages.map((s, i) => (
+                  {rows.map(({ s, i }) => (
                     <Table.Tr key={s.id} opacity={s.status === 'SKIPPED' ? 0.55 : 1}>
                       <Table.Td w={40}><Text fz="sm" c="dimmed">{i + 1}</Text></Table.Td>
                       <Table.Td>
@@ -223,6 +225,7 @@ export function ProcessDetailPage() {
                   ))}
                 </Table.Tbody>
               </Table>
+              )}</Paged>
             )}
             {writable && (
               <Group p="sm" gap="xs" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
@@ -250,8 +253,9 @@ export function ProcessDetailPage() {
             )}
             <Card withBorder padding="lg">
               {!p.events.length ? <Text c="dimmed" ta="center" fz="sm">Nenhum trâmite. Registre protocolos, exigências do órgão, respostas, vistorias e publicações.</Text> : (
+                <Paged items={p.events} noun={['trâmite', 'trâmites']}>{(rows) => (
                 <Timeline bulletSize={14} lineWidth={2}>
-                  {p.events.map((e) => (
+                  {rows.map((e) => (
                     <Timeline.Item
                       key={e.id} color={EVENT_COLORS[e.kind]}
                       title={
@@ -277,6 +281,7 @@ export function ProcessDetailPage() {
                     </Timeline.Item>
                   ))}
                 </Timeline>
+                )}</Paged>
               )}
             </Card>
           </Stack>
@@ -292,9 +297,10 @@ export function ProcessDetailPage() {
             )}
             <Card withBorder padding={0}>
               {!p.licenses.length ? <Text c="dimmed" ta="center" py="lg" fz="sm">Nenhuma licença emitida neste processo.</Text> : (
+                <Paged items={p.licenses} noun={['licença', 'licenças']} p="md">{(rows) => (
                 <Table verticalSpacing="sm" highlightOnHover>
                   <Table.Tbody>
-                    {p.licenses.map((l) => (
+                    {rows.map((l) => (
                       <Table.Tr key={l.id} className="clickable-row" onClick={() => setOpenLicense(l.id)}>
                         <Table.Td><Text fz="sm" fw={600}>{l.number}</Text><Text fz="xs" c="dimmed">{l.licenseType?.name}</Text></Table.Td>
                         <Table.Td><LicenseStateBadge license={l} /></Table.Td>
@@ -303,6 +309,7 @@ export function ProcessDetailPage() {
                     ))}
                   </Table.Tbody>
                 </Table>
+                )}</Paged>
               )}
             </Card>
           </Stack>

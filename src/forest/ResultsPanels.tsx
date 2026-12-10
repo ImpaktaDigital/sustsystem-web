@@ -8,6 +8,7 @@ import { notifyError } from '../components/notify';
 import { formatNumber, USE_GROUP_LABELS, USE_GROUPS, type PhytoRow, type UseGroup } from '../lib/shared';
 import { DiameterChart, IviChart } from './charts';
 import { ThreatBadge } from './species';
+import { Paged } from '../components/ListPager';
 
 type R = InventoryResultsResponse;
 const f = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : formatNumber(v, d));
@@ -160,6 +161,7 @@ export function SpeciesPanel({ r, canWrite }: { r: R; canWrite: boolean }) {
         <Text fz="sm" c="dimmed">Parâmetros fitossociológicos (Mueller-Dombois & Ellenberg). IVI = DR + FR + DoR (soma 300). Mortas aparecem como um grupo à parte.</Text>
         <Button size="xs" variant="light" leftSection={<IconDownload size={14} />} onClick={exportCsv} disabled={!rows.length}>Exportar CSV</Button>
       </Group>
+      <Paged items={rows} noun={['espécie', 'espécies']}>{(pageRows) => (
       <ScrollArea>
         <Table fz="xs" striped highlightOnHover withTableBorder miw={1100}>
           <Table.Thead>
@@ -169,7 +171,7 @@ export function SpeciesPanel({ r, canWrite }: { r: R; canWrite: boolean }) {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {rows.map((x: PhytoRow) => {
+            {pageRows.map((x: PhytoRow) => {
               const sp = r.species[x.taxonKey];
               return (
                 <Table.Tr key={x.taxonKey}>
@@ -203,6 +205,7 @@ export function SpeciesPanel({ r, canWrite }: { r: R; canWrite: boolean }) {
           </Table.Tbody>
         </Table>
       </ScrollArea>
+      )}</Paged>
       {products.length > 0 && (
         <Card withBorder padding="sm" maw={520}>
           <Text fw={700} fz="sm" mb={6}>Produtos por grupo de uso</Text>
@@ -274,16 +277,18 @@ export function StatsPanel({ r }: { r: R }) {
       {r.results.plots.length > 0 && (
         <Card withBorder padding="sm">
           <Text fw={700} fz="sm" mb={6}>Resultados por parcela</Text>
+          <Paged items={r.results.plots} noun={['parcela', 'parcelas']}>{(rows) => (
           <ScrollArea.Autosize mah={360}>
             <Table fz="xs" striped stickyHeader>
               <Table.Thead><Table.Tr><Table.Th>Parcela</Table.Th><Table.Th ta="right">Área (m²)</Table.Th><Table.Th ta="right">Árvores</Table.Th><Table.Th ta="right">N/ha</Table.Th><Table.Th ta="right">G (m²/ha)</Table.Th><Table.Th ta="right">V (m³/ha)</Table.Th></Table.Tr></Table.Thead>
               <Table.Tbody>
-                {r.results.plots.map((p) => (
+                {rows.map((p) => (
                   <Table.Tr key={p.plotId}><Table.Td>{p.code}</Table.Td><Table.Td ta="right">{f(p.area, 0)}</Table.Td><Table.Td ta="right">{p.trees}</Table.Td><Table.Td ta="right">{f(p.nHa, 0)}</Table.Td><Table.Td ta="right">{f(p.gHa, 4)}</Table.Td><Table.Td ta="right">{f(p.volumeHa, 4)}</Table.Td></Table.Tr>
                 ))}
               </Table.Tbody>
             </Table>
           </ScrollArea.Autosize>
+          )}</Paged>
         </Card>
       )}
       {inv.volumeEquation && (

@@ -1,4 +1,4 @@
-import { Anchor, Button, Card, Chip, Group, Pagination, Stack, Table, Text, TextInput } from '@mantine/core';
+import { Anchor, Button, Card, Chip, Group, Stack, Table, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -14,6 +14,8 @@ import { LicenseDrawer } from './LicenseDrawer';
 import { LicenseFormModal } from './LicenseFormModal';
 import { ProcessFormModal } from './ProcessFormModal';
 import { LicenseStateBadge, ProcessStatusBadge, RenewalText, StageProgress } from './ui';
+import { ListPager } from '../components/ListPager';
+import { usePaging } from '../lib/paging';
 
 interface Scope {
   enterpriseId?: string;
@@ -47,16 +49,16 @@ export function ProcessesList({ scope = {}, showEnterprise, situation: controlle
   const situation = controlled ?? local;
   const [search, setSearch] = useState('');
   const [debounced] = useDebouncedValue(search.trim(), 300);
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, setPage, pageSize } = paging;
   const [creating, setCreating] = useState(false);
   const summary = useSummary(scope).data;
   const listQ = useQuery({
-    queryKey: ['processes', 'list', scope, situation, debounced, page],
-    queryFn: () => api.get<Paginated<ProcessItem>>('/processes', { ...scope, situation: situation === 'all' ? undefined : situation, q: debounced || undefined, page, pageSize: 20 }),
+    queryKey: ['processes', 'list', scope, situation, debounced, page, pageSize],
+    queryFn: () => api.get<Paginated<ProcessItem>>('/processes', { ...scope, situation: situation === 'all' ? undefined : situation, q: debounced || undefined, page, pageSize }),
     placeholderData: (prev) => prev,
   });
   const items = listQ.data?.items ?? [];
-  const pages = listQ.data ? Math.ceil(listQ.data.total / listQ.data.pageSize) : 0;
   const setSituation = (s: ProcessSituation | 'all') => { setPage(1); (onSituationChange ?? setLocal)(s); };
 
   return (
@@ -126,7 +128,7 @@ export function ProcessesList({ scope = {}, showEnterprise, situation: controlle
           </Table.ScrollContainer>
         )}
       </Card>
-      {pages > 1 && <Pagination total={pages} value={page} onChange={setPage} size="sm" />}
+      <ListPager paging={paging} total={listQ.data?.total} noun={['processo', 'processos']} />
       <ProcessFormModal opened={creating} onClose={() => setCreating(false)} enterpriseId={scope.enterpriseId} onSaved={(p) => navigate(`/licenciamento/processos/${p.id}`)} />
     </Stack>
   );
@@ -147,16 +149,16 @@ export function LicensesList({ scope = {}, showEnterprise, situation: controlled
   const setSelected = onOpenChange ?? setLocalOpen;
   const [search, setSearch] = useState('');
   const [debounced] = useDebouncedValue(search.trim(), 300);
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, setPage, pageSize } = paging;
   const [creating, setCreating] = useState(false);
   const summary = useSummary(scope).data;
   const listQ = useQuery({
-    queryKey: ['licenses', 'list', scope, situation, debounced, page],
-    queryFn: () => api.get<Paginated<LicenseItem>>('/licenses', { ...scope, situation: situation === 'all' ? undefined : situation, q: debounced || undefined, page, pageSize: 20 }),
+    queryKey: ['licenses', 'list', scope, situation, debounced, page, pageSize],
+    queryFn: () => api.get<Paginated<LicenseItem>>('/licenses', { ...scope, situation: situation === 'all' ? undefined : situation, q: debounced || undefined, page, pageSize }),
     placeholderData: (prev) => prev,
   });
   const items = listQ.data?.items ?? [];
-  const pages = listQ.data ? Math.ceil(listQ.data.total / listQ.data.pageSize) : 0;
   const setSituation = (s: LicenseSituation | 'all') => { setPage(1); (onSituationChange ?? setLocal)(s); };
 
   return (
@@ -219,7 +221,7 @@ export function LicensesList({ scope = {}, showEnterprise, situation: controlled
           </Table.ScrollContainer>
         )}
       </Card>
-      {pages > 1 && <Pagination total={pages} value={page} onChange={setPage} size="sm" />}
+      <ListPager paging={paging} total={listQ.data?.total} noun={['licença', 'licenças']} />
       <LicenseDrawer licenseId={selected ?? null} onClose={() => setSelected(null)} onOpen={setSelected} />
       {scope.enterpriseId && (
         <LicenseFormModal opened={creating} onClose={() => setCreating(false)} enterpriseId={scope.enterpriseId} onSaved={(l) => setSelected(l.id)} />

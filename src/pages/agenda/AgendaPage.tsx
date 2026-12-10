@@ -9,6 +9,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { EmptyState, LoadingBlock, PageHeader } from '../../components/common';
 import { DEADLINE_SOURCES, DEADLINE_SOURCE_LABELS, dueText } from '../../lib/shared';
 import { TaskModal } from '../tasks/TaskModal';
+import { Paged } from '../../components/ListPager';
 
 const SOURCE_COLORS: Record<DeadlineSource, string> = {
   license_renewal: 'grape', license_expiry: 'grape', document_expiry: 'cyan', document_due: 'cyan',
@@ -65,6 +66,11 @@ export function AgendaPage() {
     setParams(p, { replace: true });
   };
   const items = agenda.data?.items ?? [];
+  const ordered = BUCKETS.flatMap((b) => {
+    const group = items.filter(b.test);
+    return (b.key === 'overdue' ? [...group].reverse() : group).map((item) => ({ item, bucket: b.key }));
+  });
+  const bucketTotals = Object.fromEntries(BUCKETS.map((b) => [b.key, items.filter(b.test).length])) as Record<string, number>;
 
   return (
     <>
@@ -109,18 +115,20 @@ export function AgendaPage() {
         ) : !items.length ? (
           <EmptyState>Nenhum prazo entre {dayLabel(range.from)} e {dayLabel(range.to)}{mine ? ' sob sua responsabilidade' : ''}.</EmptyState>
         ) : (
+          // Paginada em ordem (vencidos → hoje → próximos…), agrupando por situação dentro de cada página
+          <Paged items={ordered} noun={['prazo', 'prazos']} resetOn={[mine, sources, range.from, range.to]}>{(rows) => (
           <Stack gap="lg">
             {BUCKETS.map((b) => {
-              const group = items.filter(b.test);
+              const group = rows.filter((r) => r.bucket === b.key).map((r) => r.item);
               if (!group.length) return null;
               return (
                 <div key={b.key}>
                   <Group gap="xs" mb={6}>
                     <Title order={5}>{b.label}</Title>
-                    <Badge color={b.color} variant="light">{group.length}</Badge>
+                    <Badge color={b.color} variant="light">{bucketTotals[b.key]}</Badge>
                   </Group>
                   <Stack gap={0}>
-                    {(b.key === 'overdue' ? [...group].reverse() : group).map((i) => (
+                    {group.map((i) => (
                       <AgendaRow key={`${i.source}:${i.sourceId}`} item={i} today={agenda.data!.today} onOpen={() => navigate(i.link)} />
                     ))}
                   </Stack>
@@ -129,6 +137,7 @@ export function AgendaPage() {
             })}
             <Text fz="xs" c="dimmed">Período: vencidos desde {dayLabel(range.from)} até {dayLabel(range.to)}. Use a visão “Mês” para outras datas.</Text>
           </Stack>
+          )}</Paged>
         )}
       </Card>
       <TaskModal opened={creating} onClose={() => setCreating(false)} />
