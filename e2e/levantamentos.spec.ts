@@ -77,6 +77,8 @@ test('gestor faz a triagem: cadastra cliente/empreendimento do pré-cadastro e a
   const modal = page.getByRole('dialog');
   await expect(modal.getByLabel('Razão social')).toHaveValue(`Agro Primeiro Contato ${unique} Ltda`);
   await modal.getByLabel('CNPJ').fill(makeCnpj());
+  await modal.getByRole('textbox', { name: 'Responsável' }).click();
+  await page.getByRole('option', { name: /Elisa Engenheira/ }).first().click();
   await modal.getByRole('button', { name: 'Cadastrar e vincular' }).click();
   await expect(page.getByText('Levantamento vinculado ao empreendimento')).toBeVisible();
 

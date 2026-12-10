@@ -102,6 +102,8 @@ test('gestor cadastra cliente, contato e empreendimento', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Cliente' })).toHaveValue(new RegExp(`Cerâmica ${unique}`));
   await page.getByLabel('Nome do empreendimento').fill(`Planta Campinas ${unique}`);
   await pickOption(page, 'Tipo', 'Fábrica / planta industrial');
+  // Responsável obrigatório (o CREA dele sai nos documentos)
+  await pickOption(page, 'Responsável', /Elisa Engenheira/);
   // Endereço posiciona o ponto no mapa automaticamente
   await page.getByLabel('Logradouro').fill('Avenida Francisco Glicério');
   await page.getByLabel('Número').fill('1000');
@@ -143,6 +145,8 @@ test('técnico de campo só vê empreendimentos atribuídos', async ({ page }) =
   await expect(page.getByRole('link', { name: 'Clientes' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Empreendimentos' }).first().click();
   await expect(page.getByText('Empreendimentos atribuídos a você')).toBeVisible();
+  // A lista é paginada (10 por página): busca pelo nome
+  await page.getByPlaceholder(/Buscar/).fill('Guarulhos');
   await expect(page.getByText('Unidade Fabril Guarulhos')).toBeVisible();
   await expect(page.getByText(`Planta Campinas ${unique}`)).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Novo empreendimento' })).toHaveCount(0);

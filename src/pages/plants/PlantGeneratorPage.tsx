@@ -19,6 +19,7 @@ import { buildPlantPdf, type PlantSpec } from '../../plants/buildPlantPdf';
 import { autoBasemap, autoLayout, fittingScale, maxExtentMeters, SHEET_SIZES, STANDARD_SCALES, type SheetSize } from '../../plants/layout';
 import { archivePlantPdf } from '../../plants/archive';
 import { plantFileName, savePdf, specFromRecord } from '../../plants/spec';
+import { creaRequiredFor } from '../../lib/shared';
 import { SymbolIcon } from '../editor/ElementPanel';
 
 const today = () => {
@@ -132,7 +133,11 @@ export function PlantGeneratorPage() {
   // ── Especificação (prévia) ──
   const enterprise = enterpriseQ.data;
   const team = (teamQ.data?.items ?? []).filter((m) => m.role !== 'CLIENT');
-  const responsibleName = team.find((m) => m.id === responsible)?.name ?? (responsible === me?.user.id ? me?.user.name : undefined);
+  const responsibleMember = team.find((m) => m.id === responsible);
+  const responsibleName = responsibleMember?.name ?? (responsible === me?.user.id ? me?.user.name : undefined);
+  const responsibleCrea = responsibleMember ? responsibleMember.crea : responsible === me?.user.id ? me?.user.crea ?? null : null;
+  /** Engenheiro sem CREA cadastrado não emite (a API recusa); outros perfis emitem sem o registro. */
+  const missingCrea = !!responsibleMember && !responsibleMember.crea && creaRequiredFor(responsibleMember.role);
   const chosenAreas = sourceAreas.filter((a) => areaIds.has(a.id));
   const chosenElements = elements.filter((e) => elementTypeIds.has(e.elementTypeId));
   const chosenLines = lines.filter((l) => lineTypeIds.has(l.lineTypeId));
@@ -154,12 +159,12 @@ export function PlantGeneratorPage() {
 
   const basemap = basemapChoice === 'auto' ? layout?.autoBasemap ?? 'streets' : basemapChoice;
   const revision = nextQ.data?.[kind] ?? 0;
-  const ready = !!enterprise && !!layout && !!responsibleName && (kind === 'LOCATION' ? !!enterprisePoint || chosenAreas.length > 0 : chosenAreas.length > 0);
+  const ready = !!enterprise && !!layout && !!responsibleName && !missingCrea && (kind === 'LOCATION' ? !!enterprisePoint || chosenAreas.length > 0 : chosenAreas.length > 0);
 
   const plantLogo = usePlantLogo();
   const buildSpec = (draft: boolean): PlantSpec => ({
     kind, title: title.trim() || TITLES[kind], revision, revisionNotes: revisionNotes.trim() || null, issueDate,
-    responsibleName: responsibleName ?? '', sheetSize: layout!.sheetSize, scaleDenominator: layout!.scaleDenominator,
+    responsibleName: responsibleName ?? '', responsibleCrea, sheetSize: layout!.sheetSize, scaleDenominator: layout!.scaleDenominator,
     zone: layout!.zone, hemisphere: layout!.hemisphere, epsg: layout!.epsg, basemap, sideLabels, center: layout!.center,
     organizationName: me?.organization.name ?? '', logo: plantLogo,
     enterprise: {
@@ -248,7 +253,7 @@ export function PlantGeneratorPage() {
   if (enterpriseQ.isLoading || currentQ.isLoading || validatedQ.isLoading || elementsQ.isLoading || linesQ.isLoading || !source) return <LoadingBlock />;
   if (!enterprise) return null;
 
-  const teamOptions = team.length ? team.map((m) => ({ value: m.id, label: m.name })) : me ? [{ value: me.user.id, label: me.user.name }] : [];
+  const teamOptions = team.length ? team.map((m) => ({ value: m.id, label: m.crea ? `${m.name} · ${m.crea}` : m.name })) : me ? [{ value: me.user.id, label: me.user.name }] : [];
   const unvalidatedCount = currentAreas.length - validatedAreas.length;
 
   return (
@@ -370,7 +375,12 @@ export function PlantGeneratorPage() {
             <Card withBorder padding="md">
               <Title order={6} mb="xs">Carimbo</Title>
               <Stack gap="xs">
-                <Select label="Responsável técnico" withAsterisk data={teamOptions} value={responsible} onChange={setResponsible} searchable />
+                <Select
+                  label="Responsável técnico" withAsterisk data={teamOptions} value={responsible} onChange={setResponsible} searchable
+                  description={responsibleCrea ? `Sai no carimbo: ${responsibleCrea}` : undefined}
+                  error={missingCrea ? 'CREA não cadastrado: cadastre em Equipe e usuários (ou em Meu perfil) para emitir' : undefined}
+                />
+                {!missingCrea && responsibleName && !responsibleCrea && <Text fz="xs" c="orange">Sem CREA cadastrado: a planta sai só com o nome do responsável.</Text>}
                 <Group grow>
                   <TextInput label="Data" type="date" withAsterisk value={issueDate} onChange={(e) => setIssueDate(e.currentTarget.value)} />
                   <TextInput label="Revisão" value={rev(revision)} readOnly variant="filled" description="Sequencial automática" />

@@ -11,7 +11,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import {
   ENTERPRISE_TYPE_LABELS, SOURCE_METHOD_LABELS, SURVEY_STATUS_LABELS, type AreaType, type Client, type ElementType, type Enterprise, type LineType,
-  type EnterpriseType, type Paginated, type SurveyDetail, type SurveyFeature,
+  type EnterpriseType, type Member, type Paginated, type SurveyDetail, type SurveyFeature,
 } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { UFS } from '../../components/AddressFields';
@@ -71,6 +71,16 @@ function CreateFromPreRegistration({ survey, opened, onClose, onCreated }: { sur
     name: pre.enterpriseName ?? pre.clientName ?? survey.title, type: (pre.enterpriseType as EnterpriseType) ?? 'OTHER',
     city: pre.city ?? '', state: pre.state ?? null as string | null,
   });
+  // Todo empreendimento tem um responsável (o CREA dele sai nas plantas e relatórios)
+  const { me, can } = useAuth();
+  const [responsibleUserId, setResponsibleUserId] = useState<string | null>(me?.role === 'ENGINEER' ? me.user.id : null);
+  const team = useQuery({
+    queryKey: ['users', 'team'],
+    queryFn: () => api.get<Paginated<Member>>('/users', { status: 'ACTIVE', pageSize: 100 }),
+    enabled: opened && can('users.read'),
+  });
+  const teamOptions = (team.data?.items ?? []).filter((m) => m.role !== 'CLIENT')
+    .map((m) => ({ value: m.id, label: `${m.name} (${m.roleLabel})${m.crea ? ` · ${m.crea}` : ''}` }));
   const clients = useQuery({
     queryKey: ['clients', 'select', debounced],
     queryFn: () => api.get<Paginated<Client>>('/clients', { search: debounced, status: 'ACTIVE', pageSize: 30 }),
@@ -91,7 +101,7 @@ function CreateFromPreRegistration({ survey, opened, onClose, onCreated }: { sur
         id = created.id;
       }
       return api.post<Enterprise>('/enterprises', {
-        clientId: id, name: ent.name.trim(), type: ent.type, city: ent.city || undefined, state: ent.state || undefined,
+        clientId: id, responsibleUserId, name: ent.name.trim(), type: ent.type, city: ent.city || undefined, state: ent.state || undefined,
         street: pre.street || undefined, number: pre.number || undefined, district: pre.district || undefined,
         zipCode: pre.zipCode ? onlyDigits(pre.zipCode) : undefined,
         latitude: survey.centroidLat != null ? Math.round(survey.centroidLat * 1e7) / 1e7 : undefined,
@@ -104,7 +114,7 @@ function CreateFromPreRegistration({ survey, opened, onClose, onCreated }: { sur
   });
 
   const docValid = isValidDocument(client.type as 'PF' | 'PJ', client.document);
-  const ready = ent.name.trim().length >= 2 && (mode === 'existing' ? !!clientId : client.name.trim().length >= 2 && docValid);
+  const ready = ent.name.trim().length >= 2 && !!responsibleUserId && (mode === 'existing' ? !!clientId : client.name.trim().length >= 2 && docValid);
   return (
     <Modal opened={opened} onClose={onClose} title="Cadastrar a partir do pré-cadastro" size="lg">
       <Stack>
@@ -142,6 +152,13 @@ function CreateFromPreRegistration({ survey, opened, onClose, onCreated }: { sur
           </Grid.Col>
           <Grid.Col span={{ base: 8 }}><TextInput label="Município" value={ent.city} onChange={(e) => setEnt({ ...ent, city: e.currentTarget.value })} /></Grid.Col>
           <Grid.Col span={{ base: 4 }}><Select label="UF" data={UFS} searchable value={ent.state} onChange={(v) => setEnt({ ...ent, state: v })} /></Grid.Col>
+          <Grid.Col span={12}>
+            <Select
+              label="Responsável" withAsterisk searchable data={teamOptions.length ? teamOptions : me ? [{ value: me.user.id, label: me.user.name }] : []}
+              value={responsibleUserId} onChange={setResponsibleUserId}
+              description="Engenheiro / responsável técnico: o CREA dele sai nas plantas e relatórios"
+            />
+          </Grid.Col>
         </Grid>
         <Text fz="xs" c="dimmed">A localização do empreendimento será o centro do levantamento. Os demais dados podem ser completados depois no cadastro.</Text>
         <Group justify="flex-end">

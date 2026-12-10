@@ -53,7 +53,7 @@ export function SettingsPanel({ inv }: { inv: ForestInventoryDetail }) {
     onError: (e) => notifyError(e),
   });
   const locked = !!inv.archivedAt;
-  const responsibleOptions = teamQ.data?.items.map((m) => ({ value: m.id, label: m.name })) ?? (inv.responsible ? [{ value: inv.responsible.id, label: inv.responsible.name }] : []);
+  const responsibleOptions = teamQ.data?.items.map((m) => ({ value: m.id, label: m.crea ? `${m.name} · ${m.crea}` : m.name })) ?? (inv.responsible ? [{ value: inv.responsible.id, label: inv.responsible.name }] : []);
   const processOptions = processesQ.data?.items.map((p) => ({ value: p.id, label: p.processNumber ? `${p.processNumber} · ${p.title}` : p.title })) ?? (inv.process ? [{ value: inv.process.id, label: inv.process.title }] : []);
 
   return (

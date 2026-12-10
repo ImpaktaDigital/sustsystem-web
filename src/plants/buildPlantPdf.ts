@@ -17,6 +17,8 @@ export interface PlantSpec {
   revisionNotes: string | null;
   issueDate: string; // AAAA-MM-DD
   responsibleName: string;
+  /** "CREA-SP 5061234567"; sai no carimbo abaixo do nome. */
+  responsibleCrea?: string | null;
   sheetSize: SheetSize;
   scaleDenominator: number;
   zone: number;
@@ -264,7 +266,7 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
   onProgress?.('Montando o PDF…');
   const doc = await PDFDocument.create();
   doc.setTitle(`${spec.title} — ${spec.enterprise.name} — ${revLabel(spec.revision)}`);
-  doc.setAuthor(spec.responsibleName);
+  doc.setAuthor(spec.responsibleCrea ? `${spec.responsibleName} — ${spec.responsibleCrea}` : spec.responsibleName);
   doc.setCreator('SustSystem');
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -642,7 +644,16 @@ function drawCarimbo(c: Canvas, spec: PlantSpec, frame: Frame, y: number, h: num
   cell('Cliente', spec.client.tradeName || spec.client.name, x, ys[3], w, rh(3));
   const local = [[spec.enterprise.street, spec.enterprise.number].filter(Boolean).join(', '), spec.enterprise.district, [spec.enterprise.city, spec.enterprise.state].filter(Boolean).join('/')].filter(Boolean).join(' — ');
   cell('Local', local || '—', x, ys[4], w, rh(4));
-  cell('Responsável técnico', spec.responsibleName, x, ys[5], w * 0.68, rh(5), { bold: true });
+  if (spec.responsibleCrea) {
+    // Nome em negrito e, na linha de baixo, o registro no CREA
+    const cw = w * 0.68;
+    c.rect(x, ys[5], cw, rh(5), { stroke: BLACK, width: 0.2 });
+    c.text('Responsável técnico', x + 1, ys[5] + 0.9, fs - 2, { color: GRAY });
+    c.text(c.wrap(spec.responsibleName, fs, cw - 2, true)[0] ?? '', x + 1, ys[5] + 3.1, fs, { bold: true, maxWidth: cw - 2 });
+    c.text(spec.responsibleCrea, x + 1, ys[5] + 3.1 + (fs / PT) * 1.02, fs - 1.5, { maxWidth: cw - 2 });
+  } else {
+    cell('Responsável técnico', spec.responsibleName, x, ys[5], w * 0.68, rh(5), { bold: true });
+  }
   cell('Data', formatDate(spec.issueDate), x + w * 0.68, ys[5], w * 0.32, rh(5));
   cell('Escala', `1:${spec.scaleDenominator.toLocaleString('pt-BR')}`, x, ys[6], w * 0.3, rh(6), { bold: true });
   cell('Folha', `${spec.sheetSize} — ${sheetN}/${sheets}`, x + w * 0.3, ys[6], w * 0.3, rh(6));
