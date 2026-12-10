@@ -12,7 +12,7 @@ import { AuditTimeline } from '../../components/AuditTimeline';
 import { EmptyState, Field, LoadingBlock, PageHeader, StatusBadge } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { formatArea, formatCar, formatDateTime, maskCnae } from '../../lib/masks';
-import { formatDocument } from '../../lib/shared';
+import { formatDocument, formatCrea } from '../../lib/shared';
 import { NotFoundPage } from '../NotFoundPage';
 import { AreasCard } from './AreasCard';
 import { LicensesList, ProcessesList } from '../../licensing/LicensingLists';
@@ -149,7 +149,9 @@ export function EnterpriseDetailPage() {
                   <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
                     <Field label="Cliente">{`${e.client.tradeName || e.client.name} (${formatDocument(e.client.document)})`}</Field>
                     <Field label="Identificação interna">{e.code}</Field>
-                    <Field label="Responsável">{e.responsible?.name}</Field>
+                    <Field label="Responsável">
+                      {e.responsible ? <>{e.responsible.name}{formatCrea(e.responsible.creaNumber, e.responsible.creaState) && <Text span c="dimmed" fz="sm">{` · ${formatCrea(e.responsible.creaNumber, e.responsible.creaState)}`}</Text>}</> : <Text span c="orange" fz="sm">Sem responsável — edite para definir</Text>}
+                    </Field>
                     <Field label="Endereço">{formatAddress(e)}</Field>
                     <Field label="Área total declarada">{e.totalAreaM2 != null ? formatArea(e.totalAreaM2) : null}</Field>
                     <Field label="Área construída declarada">{e.builtAreaM2 != null ? formatArea(e.builtAreaM2) : null}</Field>

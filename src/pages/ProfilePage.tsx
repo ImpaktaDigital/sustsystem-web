@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Badge, Button, Card, Grid, Group, PasswordInput, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { z } from 'zod';
@@ -8,7 +9,8 @@ import { useAuth } from '../auth/AuthContext';
 import { Field, PageHeader } from '../components/common';
 import { notifyError, notifySuccess } from '../components/notify';
 import { formatDateTime } from '../lib/masks';
-import { ROLE_LABELS } from '../lib/shared';
+import { creaRequiredFor, ROLE_LABELS } from '../lib/shared';
+import { creaError, CreaInput, creaPayload, type CreaValue } from '../components/CreaInput';
 import { PASSWORD_HINT, passwordSchema } from './auth/passwordRules';
 
 const schema = z
@@ -18,10 +20,32 @@ type FormValues = z.infer<typeof schema>;
 
 /** Perfil do usuário (US06), troca de senha e de organização. */
 export function ProfilePage() {
-  const { me, switchOrganization } = useAuth();
+  const { me, switchOrganization, reload } = useAuth();
   const navigate = useNavigate();
   const { register, handleSubmit, reset, formState } = useForm<FormValues>({ resolver: zodResolver(schema) });
+  const [crea, setCrea] = useState<CreaValue>({ creaNumber: '', creaState: null });
+  const [savingCrea, setSavingCrea] = useState(false);
+  const creaNumber = me?.user.creaNumber ?? '';
+  const creaState = me?.user.creaState ?? null;
+  useEffect(() => setCrea({ creaNumber, creaState }), [creaNumber, creaState]);
   if (!me) return null;
+
+  // Engenheiro em qualquer organização precisa manter o CREA (o registro é da pessoa, vale em todas)
+  const creaRequired = creaRequiredFor(me.role) || me.organizations.some((o) => creaRequiredFor(o.role));
+  const creaErrors = creaError(crea, creaRequired);
+  const creaDirty = crea.creaNumber.trim() !== creaNumber || crea.creaState !== creaState;
+  const saveCrea = async () => {
+    setSavingCrea(true);
+    try {
+      await api.patch('/auth/profile', creaPayload(crea));
+      await reload();
+      notifySuccess('Registro profissional atualizado');
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setSavingCrea(false);
+    }
+  };
 
   const changePassword = handleSubmit(async ({ currentPassword, newPassword }) => {
     try {
@@ -46,8 +70,19 @@ export function ProfilePage() {
                 <Field label="E-mail">{me.user.email}</Field>
                 <Field label="Perfil">{me.roleLabel}</Field>
                 <Field label="Último acesso">{formatDateTime(me.user.lastLoginAt)}</Field>
+                <Field label="CREA">{me.user.crea ?? '—'}</Field>
               </SimpleGrid>
               {me.user.isPlatformAdmin && <Badge mt="md" color="slateBlue" variant="light">Operador da plataforma</Badge>}
+            </Card>
+
+            <Card withBorder padding="lg">
+              <Title order={5} mb="md">Registro profissional</Title>
+              <Stack gap="sm">
+                <CreaInput value={crea} onChange={setCrea} required={creaRequired} errors={creaErrors} showErrors={creaDirty || (creaRequired && !creaNumber)} />
+                <Group justify="flex-end">
+                  <Button onClick={saveCrea} loading={savingCrea} disabled={!creaDirty || !!creaErrors}>Salvar CREA</Button>
+                </Group>
+              </Stack>
             </Card>
 
             <Card withBorder padding="lg">

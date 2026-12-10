@@ -309,6 +309,9 @@ body {
 .forest-report .report-table.compact { font-size: 11px; }
 .forest-report .report-table.compact td:not(:first-child):not(:nth-child(2)) { text-align: right; }
 .forest-report .report-table:not(.compact) td:first-child { width: 42%; }
+.forest-report .report-signature { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 48px auto 8px; width: 320px; max-width: 100%; text-align: center; break-inside: avoid; }
+.forest-report .report-signature-line { width: 100%; border-top: 1px solid currentColor; margin-bottom: 6px; }
+.forest-report .report-signature span { font-size: 0.9em; }
 .forest-report .report-foot { color: var(--mantine-color-dimmed); font-size: 11px; margin-top: 24px; }
 @media print {
   .no-print, .mantine-AppShell-header, .mantine-AppShell-navbar, .mantine-Breadcrumbs-root, .page-title, .mantine-Alert-root { display: none !important; }

@@ -90,7 +90,7 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
                     {p.revisionNotes && <Text fz="xs" c="dimmed">{p.revisionNotes}</Text>}
                   </Table.Td>
                   <Table.Td><Text fz="sm">{date(p.issueDate)}</Text></Table.Td>
-                  <Table.Td><Text fz="sm">{p.responsibleName}</Text></Table.Td>
+                  <Table.Td><Text fz="sm">{p.responsibleName}</Text>{p.responsibleCrea && <Text fz="xs" c="dimmed">{p.responsibleCrea}</Text>}</Table.Td>
                   <Table.Td><Text fz="sm">{p.sheetSize} · 1:{p.scaleDenominator.toLocaleString('pt-BR')}</Text></Table.Td>
                   <Table.Td><Text fz="xs">{formatDateTime(p.createdAt)}</Text><Text fz="xs" c="dimmed">{p.issuedBy?.name}</Text></Table.Td>
                   <Table.Td>

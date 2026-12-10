@@ -34,7 +34,11 @@ export interface Branding {
 }
 
 export interface Me {
-  user: { id: string; name: string; email: string; isPlatformAdmin: boolean; lastLoginAt: string | null };
+  user: {
+    id: string; name: string; email: string; isPlatformAdmin: boolean; lastLoginAt: string | null;
+    /** Registro no CREA (número e UF); `crea` já formatado, ex.: "CREA-SP 5061234567". */
+    creaNumber: string | null; creaState: string | null; crea: string | null;
+  };
   organization: { id: string; name: string; document: string | null; branding: Branding };
   role: Role;
   roleLabel: string;
@@ -97,6 +101,8 @@ export interface UserSummary {
   id: string;
   name: string;
   email: string;
+  creaNumber?: string | null;
+  creaState?: string | null;
 }
 
 export interface UtmZone {
@@ -150,6 +156,10 @@ export interface Member {
   email: string;
   role: Role;
   roleLabel: string;
+  creaNumber: string | null;
+  creaState: string | null;
+  /** "CREA-SP 5061234567" ou null. */
+  crea: string | null;
   status: RecordStatus;
   lastLoginAt: string | null;
   memberSince: string;
@@ -349,6 +359,8 @@ export interface PlantSummary {
   revisionNotes: string | null;
   issueDate: string;
   responsibleName: string;
+  /** CREA do responsável técnico na data da emissão. */
+  responsibleCrea: string | null;
   sheetSize: string;
   scaleDenominator: number;
   crsEpsg: number;
@@ -1001,7 +1013,9 @@ export interface ForestInventory {
   updatedAt: string;
   enterprise: { id: string; name: string; city: string | null; state: string | null };
   process?: { id: string; title: string; processNumber: string | null } | null;
-  responsible: PersonRef | null;
+  responsible: (PersonRef & { crea?: string | null }) | null;
+  /** Quem assina o relatório (com CREA): o responsável do inventário ou, sem CREA, o do empreendimento. */
+  technicalResponsible?: (PersonRef & { crea: string | null }) | null;
   createdBy?: PersonRef | null;
   plotCount?: number;
   treeCount?: number;

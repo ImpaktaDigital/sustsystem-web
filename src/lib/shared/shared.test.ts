@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidCnpj, isValidCpf, formatDocument, utmZoneFor, permissionsFor, deadlineStage, daysBetween, dueText, splitAmount, sumMoney, installmentSchedule, inQuietHours, pushDecision, pushChannel, brasiliaHour } from './index';
+import { isValidCnpj, isValidCpf, formatDocument, utmZoneFor, permissionsFor, deadlineStage, daysBetween, dueText, splitAmount, sumMoney, installmentSchedule, inQuietHours, pushDecision, pushChannel, brasiliaHour, formatCrea, normalizeCreaNumber, creaRequiredFor, CREA_NUMBER_RULE } from './index';
 
 describe('documentos', () => {
   it('valida CPF', () => {
@@ -110,5 +110,24 @@ describe('push', () => {
     expect(pushChannel('INFO')).toBe('avisos');
     expect(pushChannel('WARNING')).toBe('urgentes');
     expect(brasiliaHour(new Date('2026-12-10T02:30:00Z'))).toBe(23);
+  });
+});
+
+describe('CREA', () => {
+  it('formata número e UF como sai nos documentos', () => {
+    expect(formatCrea('5061234567', 'sp')).toBe('CREA-SP 5061234567');
+    expect(formatCrea('123456/D', null)).toBe('CREA 123456/D');
+    expect(formatCrea(null, 'SP')).toBeNull();
+  });
+  it('normaliza e valida o número', () => {
+    expect(normalizeCreaNumber(' 123 456/d ')).toBe('123456/D');
+    expect(CREA_NUMBER_RULE.test('5061234567')).toBe(true);
+    expect(CREA_NUMBER_RULE.test('123456/D')).toBe(true);
+    expect(CREA_NUMBER_RULE.test('abc')).toBe(false);
+    expect(CREA_NUMBER_RULE.test('12')).toBe(false);
+  });
+  it('é obrigatório só para engenheiro / responsável técnico', () => {
+    expect(creaRequiredFor('ENGINEER')).toBe(true);
+    expect(creaRequiredFor('MANAGER')).toBe(false);
   });
 });

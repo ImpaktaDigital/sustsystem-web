@@ -32,6 +32,8 @@ export function ReportView({ inv, r }: { inv: ForestInventoryDetail; r: Inventor
   const census = inv.method === 'CENSUS';
   const unit = x.samplingVariable === 'volume' ? 'm³/ha' : 'm²/ha';
   const plotDesc = inv.plotShape === 'CIRCLE' ? `circulares de raio ${f(inv.plotDimA, 2)} m` : `retangulares de ${f(inv.plotDimA, 0)} × ${f(inv.plotDimB, 0)} m`;
+  // Quem assina: o responsável do inventário ou, se ele não tiver CREA, o engenheiro responsável pelo empreendimento
+  const signer = inv.technicalResponsible ?? (inv.responsible ? { ...inv.responsible, crea: inv.responsible.crea ?? null } : null);
   const measured = inv.measuresCircumference ? `circunferência (${inv.measurePoint === 'DAP' ? 'CAP' : 'CNB'}), convertida em diâmetro (d = C/π)` : 'diâmetro';
   return (
     <div className="forest-report">
@@ -42,7 +44,7 @@ export function ReportView({ inv, r }: { inv: ForestInventoryDetail; r: Inventor
       <h2 className="report-title">Inventário florestal — {inv.title}</h2>
       <p className="report-meta">
         {inv.enterprise.name}{inv.enterprise.city ? ` · ${inv.enterprise.city}/${inv.enterprise.state}` : ''} · {FOREST_PURPOSE_LABELS[inv.purpose]}
-        {inv.responsible ? ` · Responsável técnico: ${inv.responsible.name}` : ''}{inv.process?.processNumber ? ` · Processo ${inv.process.processNumber}` : ''}
+        {signer ? ` · Responsável técnico: ${signer.name}${signer.crea ? ` (${signer.crea})` : ''}` : ''}{inv.process?.processNumber ? ` · Processo ${inv.process.processNumber}` : ''}
       </p>
 
       <H>1. Metodologia</H>
@@ -146,6 +148,13 @@ export function ReportView({ inv, r }: { inv: ForestInventoryDetail; r: Inventor
             {x.threatened.map((t) => <li key={t.taxonKey}><i>{t.name}</i> — {t.threat ?? r.species[t.taxonKey]?.stateThreat} ({r.species[t.taxonKey]?.threatSource ?? 'lista oficial'}) — {t.n} indivíduos</li>)}
           </ul>
         </>
+      )}
+      {signer && (
+        <div className="report-signature">
+          <div className="report-signature-line" />
+          <b>{signer.name}</b>
+          <span>Responsável técnico{signer.crea ? ` — ${signer.crea}` : ''}</span>
+        </div>
       )}
       <p className="report-foot">Gerado pelo SustSystem em {new Date(r.generatedAt).toLocaleString('pt-BR')} · {SAMPLING_METHOD_LABELS[inv.method]}</p>
     </div>

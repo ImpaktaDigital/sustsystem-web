@@ -39,7 +39,7 @@ const schema = z
     nirfNumber: optional,
     sigefCode: optional,
     municipalPropertyRegistration: optional,
-    responsibleUserId: z.string().nullable(),
+    responsibleUserId: z.string().nullable().refine((v) => !!v, 'Escolha o responsável pelo empreendimento'),
     zipCode: optional, street: optional, number: optional, complement: optional, district: optional, city: optional,
     state: z.string().nullable().optional(),
     notes: optional,
@@ -82,7 +82,7 @@ function toPayload(v: FormValues, editing: boolean) {
     nirfNumber: clean(v.nirfNumber),
     sigefCode: clean(v.sigefCode),
     municipalPropertyRegistration: clean(v.municipalPropertyRegistration),
-    responsibleUserId: v.responsibleUserId ?? blank,
+    responsibleUserId: v.responsibleUserId ?? undefined,
     zipCode: v.zipCode ? onlyDigits(v.zipCode) : blank,
     street: clean(v.street), number: clean(v.number), complement: clean(v.complement), district: clean(v.district), city: clean(v.city),
     state: v.state || blank,
@@ -163,7 +163,7 @@ export function EnterpriseFormPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const [locating, setLocating] = useState(false);
 
   const existing = useQuery({ queryKey: ['enterprise', id], queryFn: () => api.get<Enterprise>(`/enterprises/${id}`), enabled: editing });
@@ -180,7 +180,8 @@ export function EnterpriseFormPage() {
 
   const { register, control, handleSubmit, reset, setValue, getValues, watch, formState } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { ...empty, clientId: params.get('clientId') ?? '' },
+    // Sem acesso à lista da equipe, o responsável é quem cadastra
+    defaultValues: { ...empty, clientId: params.get('clientId') ?? '', responsibleUserId: can('users.read') ? null : me?.user.id ?? null },
   });
   const [lat, lng, type, clientId] = watch(['latitude', 'longitude', 'type', 'clientId']);
   const [zipCode, street, number, district, city, state] = watch(['zipCode', 'street', 'number', 'district', 'city', 'state']);
@@ -349,7 +350,7 @@ export function EnterpriseFormPage() {
   if (editing && existing.isLoading) return <LoadingBlock />;
   const utm = lat != null && lng != null ? utmZoneFor(lng, lat) : null;
   const rural = type === 'RURAL_PROPERTY';
-  const teamOptions = (team.data?.items ?? []).filter((m) => m.role !== 'CLIENT').map((m) => ({ value: m.id, label: `${m.name} (${m.roleLabel})` }));
+  const teamOptions = (team.data?.items ?? []).filter((m) => m.role !== 'CLIENT').map((m) => ({ value: m.id, label: `${m.name} (${m.roleLabel})${m.crea ? ` · ${m.crea}` : ''}` }));
 
   return (
     <>
@@ -412,8 +413,11 @@ export function EnterpriseFormPage() {
                   <Controller
                     control={control}
                     name="responsibleUserId"
-                    render={({ field }) => (
-                      <Select label="Responsável" description="Membro da equipe" clearable searchable data={teamOptions} {...field} value={field.value} />
+                    render={({ field, fieldState }) => (
+                      <Select
+                        label="Responsável" withAsterisk description="Engenheiro / responsável técnico: o CREA dele sai nas plantas e relatórios"
+                        searchable data={teamOptions} {...field} value={field.value} error={fieldState.error?.message}
+                      />
                     )}
                   />
                 ) : null}

@@ -11,6 +11,7 @@ export function specFromRecord(p: PlantRecord, logo: PlantSpec['logo']): PlantSp
     revisionNotes: p.revisionNotes,
     issueDate: p.issueDate.slice(0, 10),
     responsibleName: p.responsibleName,
+    responsibleCrea: p.responsibleCrea ?? null,
     sheetSize: p.sheetSize as SheetSize,
     scaleDenominator: p.scaleDenominator,
     zone: p.layout.zone,

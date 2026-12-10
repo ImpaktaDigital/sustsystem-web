@@ -17,6 +17,8 @@ import { ROLE_LABELS, ROLES } from '../../lib/shared';
 import { PASSWORD_HINT, passwordSchema } from '../auth/passwordRules';
 import { ListPager } from '../../components/ListPager';
 import { usePaging } from '../../lib/paging';
+import { creaError, CreaInput, creaPayload, type CreaValue } from '../../components/CreaInput';
+import { creaRequiredFor } from '../../lib/shared';
 
 const roleOptions = ROLES.filter((r) => r !== 'CLIENT').map((r) => ({ value: r, label: ROLE_LABELS[r] }));
 
@@ -30,14 +32,19 @@ type InviteValues = z.infer<typeof inviteSchema>;
 
 function InviteModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const { register, control, handleSubmit, reset, formState } = useForm<InviteValues>({
+  const [crea, setCrea] = useState<CreaValue>({ creaNumber: '', creaState: null });
+  const [triedCrea, setTriedCrea] = useState(false);
+  const { register, control, handleSubmit, reset, formState, watch } = useForm<InviteValues>({
     resolver: zodResolver(inviteSchema),
     defaultValues: { name: '', email: '', role: 'FIELD_TECH', password: '' },
   });
-  useEffect(() => { if (opened) reset(); }, [opened, reset]);
+  useEffect(() => { if (opened) { reset(); setCrea({ creaNumber: '', creaState: null }); setTriedCrea(false); } }, [opened, reset]);
+  const role = watch('role');
+  const creaRequired = creaRequiredFor(role);
+  const creaErrors = creaError(crea, creaRequired);
 
   const save = useMutation({
-    mutationFn: (v: InviteValues) => api.post<Member>('/users', { ...v, password: v.password || undefined }),
+    mutationFn: (v: InviteValues) => api.post<Member>('/users', { ...v, password: v.password || undefined, ...creaPayload(crea) }),
     onSuccess: (_m, v) => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       notifySuccess(v.password ? 'Usuário cadastrado' : `Convite enviado para ${v.email}`);
@@ -48,11 +55,12 @@ function InviteModal({ opened, onClose }: { opened: boolean; onClose: () => void
 
   return (
     <Modal opened={opened} onClose={onClose} title="Adicionar membro à equipe">
-      <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate>
+      <form onSubmit={(e) => { setTriedCrea(true); void handleSubmit((v) => { if (!creaErrors) save.mutate(v); })(e); }} noValidate>
         <Stack>
           <TextInput label="Nome" withAsterisk data-autofocus {...register('name')} error={formState.errors.name?.message} />
           <TextInput label="E-mail" type="email" withAsterisk {...register('email')} error={formState.errors.email?.message} />
           <Controller control={control} name="role" render={({ field }) => <Select label="Perfil" withAsterisk data={roleOptions} {...field} error={formState.errors.role?.message} />} />
+          <CreaInput value={crea} onChange={setCrea} required={creaRequired} errors={creaErrors} showErrors={triedCrea} />
           <PasswordInput
             label="Senha inicial"
             description={`Opcional. Sem senha, a pessoa recebe um convite por e-mail para definir a própria senha. ${PASSWORD_HINT}.`}
@@ -75,10 +83,15 @@ function EditModal({ member, onClose }: { member: Member | null; onClose: () => 
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [role, setRole] = useState<string | null>(null);
-  useEffect(() => { if (member) { setName(member.name); setRole(member.role); } }, [member]);
+  const [crea, setCrea] = useState<CreaValue>({ creaNumber: '', creaState: null });
+  useEffect(() => {
+    if (member) { setName(member.name); setRole(member.role); setCrea({ creaNumber: member.creaNumber ?? '', creaState: member.creaState }); }
+  }, [member]);
+  const creaRequired = !!role && creaRequiredFor(role);
+  const creaErrors = creaError(crea, creaRequired);
 
   const save = useMutation({
-    mutationFn: () => api.patch(`/users/${member!.id}`, { name, role }),
+    mutationFn: () => api.patch(`/users/${member!.id}`, { name, role, ...creaPayload(crea) }),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['users'] }); notifySuccess('Usuário atualizado'); onClose(); },
     onError: (e) => notifyError(e),
   });
@@ -88,9 +101,10 @@ function EditModal({ member, onClose }: { member: Member | null; onClose: () => 
       <Stack>
         <TextInput label="Nome" value={name} onChange={(e) => setName(e.currentTarget.value)} />
         <Select label="Perfil" data={roleOptions} value={role} onChange={setRole} />
+        <CreaInput value={crea} onChange={setCrea} required={creaRequired} errors={creaErrors} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancelar</Button>
-          <Button onClick={() => save.mutate()} loading={save.isPending} disabled={name.trim().length < 2 || !role}>Salvar</Button>
+          <Button onClick={() => save.mutate()} loading={save.isPending} disabled={name.trim().length < 2 || !role || !!creaErrors}>Salvar</Button>
         </Group>
       </Stack>
     </Modal>
@@ -189,7 +203,10 @@ export function UsersPage() {
                       <Text fz="sm" fw={600}>{m.name}{m.id === me?.user.id && <Text span c="dimmed" fz="xs"> (você)</Text>}</Text>
                       <Text fz="xs" c="dimmed">{m.email}</Text>
                     </Table.Td>
-                    <Table.Td><Text fz="sm">{m.roleLabel}</Text></Table.Td>
+                    <Table.Td>
+                      <Text fz="sm">{m.roleLabel}</Text>
+                      {m.crea ? <Text fz="xs" c="dimmed">{m.crea}</Text> : creaRequiredFor(m.role) && <Text fz="xs" c="orange">CREA não cadastrado</Text>}
+                    </Table.Td>
                     <Table.Td><Text fz="sm">{m.lastLoginAt ? formatDateTime(m.lastLoginAt) : <Text span c="dimmed" fz="sm">Nunca acessou</Text>}</Text></Table.Td>
                     <Table.Td><StatusBadge status={m.status} /></Table.Td>
                     {manage && (
