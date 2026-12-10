@@ -8,6 +8,7 @@ import type { EnterprisePhoto } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { EmptyState, LoadingBlock } from '../../components/common';
 import { formatDateTime } from '../../lib/masks';
+import { Paged } from '../../components/ListPager';
 
 /**
  * Fotos do empreendimento: as dos levantamentos de campo aprovados para ele. Os arquivos ficam no object storage;
@@ -43,7 +44,7 @@ export function PhotosPanel({ enterpriseId }: { enterpriseId: string }) {
 
   return (
     <Stack>
-      {groups.map(({ survey, photos }) => (
+      <Paged items={groups} noun={['levantamento com fotos', 'levantamentos com fotos']}>{(pageGroups) => pageGroups.map(({ survey, photos }) => (
         <Card withBorder padding="md" key={survey.id}>
           <Group justify="space-between" mb="sm">
             <div>
@@ -63,7 +64,7 @@ export function PhotosPanel({ enterpriseId }: { enterpriseId: string }) {
             ))}
           </SimpleGrid>
         </Card>
-      ))}
+      ))}</Paged>
 
       <Modal opened={!!photo} onClose={() => setPhoto(null)} size="xl" title={photo?.caption ?? photo?.feature?.name ?? 'Foto'}>
         {photo && (

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ActionIcon, Button, Card, Divider, Drawer, Group, Menu, Modal, Pagination, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Button, Card, Divider, Drawer, Group, Menu, Modal, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
 import { IconBuildingOff, IconBuildingCommunity, IconDots, IconEye, IconMail, IconPencil, IconPlus, IconSearch } from '@tabler/icons-react';
@@ -14,8 +14,8 @@ import { notifyError, notifySuccess } from '../../components/notify';
 import { formatDateTime, maskCnpj } from '../../lib/masks';
 import { formatDocument, isValidCnpj, onlyDigits } from '../../lib/shared';
 import { EmailDiagnosticsModal } from './EmailDiagnosticsModal';
-
-const PAGE_SIZE = 20;
+import { ListPager } from '../../components/ListPager';
+import { usePaging } from '../../lib/paging';
 
 const schema = z.object({
   name: z.string().trim().min(2, 'Informe o nome'),
@@ -120,15 +120,16 @@ function OrganizationDrawer({ id, onClose }: { id: string | null; onClose: () =>
 export function OrganizationsPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, setPage, pageSize } = paging;
   const [modal, setModal] = useState<{ open: boolean; org: Organization | null }>({ open: false, org: null });
   const [viewing, setViewing] = useState<string | null>(null);
   const [emailDiag, setEmailDiag] = useState(false);
   const [debounced] = useDebouncedValue(search, 300);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['platform', 'organizations', { search: debounced, page }],
-    queryFn: () => api.get<Paginated<Organization>>('/platform/organizations', { search: debounced, page, pageSize: PAGE_SIZE }),
+    queryKey: ['platform', 'organizations', { search: debounced, page, pageSize }],
+    queryFn: () => api.get<Paginated<Organization>>('/platform/organizations', { search: debounced, page, pageSize }),
     placeholderData: keepPreviousData,
   });
 
@@ -220,9 +221,7 @@ export function OrganizationsPage() {
             </Table>
           </Table.ScrollContainer>
         )}
-        {data && data.total > PAGE_SIZE && (
-          <Group justify="flex-end" p="md"><Pagination total={Math.ceil(data.total / PAGE_SIZE)} value={page} onChange={setPage} size="sm" /></Group>
-        )}
+        <ListPager paging={paging} total={data?.total} noun={['organização', 'organizações']} p="md" />
       </Card>
       <OrganizationModal org={modal.org} opened={modal.open} onClose={() => setModal({ open: false, org: null })} />
       <OrganizationDrawer id={viewing} onClose={() => setViewing(null)} />

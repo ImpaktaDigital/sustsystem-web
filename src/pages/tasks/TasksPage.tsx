@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Checkbox, Group, Pagination, Stack, Switch, Tabs, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { Badge, Button, Card, Checkbox, Group, Stack, Switch, Tabs, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +12,8 @@ import { notifyError } from '../../components/notify';
 import { dueText, TASK_PRIORITY_LABELS } from '../../lib/shared';
 import { TaskModal } from './TaskModal';
 import { canEditTask } from './taskRules';
+import { ListPager } from '../../components/ListPager';
+import { usePaging } from '../../lib/paging';
 
 const SITUATIONS: Array<{ value: TaskSituation; label: string; count?: 'open' | 'overdue' | 'today' | 'week' }> = [
   { value: 'open', label: 'Em aberto', count: 'open' },
@@ -37,7 +39,8 @@ export function TasksPage() {
   const onlyMine = params.get('minhas') === '1';
   const [search, setSearch] = useState('');
   const [debounced] = useDebouncedValue(search.trim(), 300);
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, setPage, pageSize } = paging;
   const [creating, setCreating] = useState(false);
 
   const set = (next: Record<string, string | null>) => {
@@ -47,8 +50,8 @@ export function TasksPage() {
   };
 
   const list = useQuery({
-    queryKey: ['tasks', 'list', situation, onlyMine, debounced, page],
-    queryFn: () => api.get<TaskPage>('/tasks', { situation, assigneeId: onlyMine ? 'me' : undefined, q: debounced || undefined, page, pageSize: 30 }),
+    queryKey: ['tasks', 'list', situation, onlyMine, debounced, page, pageSize],
+    queryFn: () => api.get<TaskPage>('/tasks', { situation, assigneeId: onlyMine ? 'me' : undefined, q: debounced || undefined, page, pageSize }),
   });
   const toggle = useMutation({
     mutationFn: (t: Task) => api.patch<Task>(`/tasks/${t.id}`, { status: t.status === 'DONE' ? 'OPEN' : 'DONE' }),
@@ -58,7 +61,6 @@ export function TasksPage() {
     onError: (e) => notifyError(e),
   });
   const counts = list.data?.counts;
-  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.pageSize)) : 1;
   const today = todayIso();
 
   return (
@@ -124,7 +126,7 @@ export function TasksPage() {
             })}
           </Stack>
         )}
-        {pages > 1 && <Group justify="center" mt="md"><Pagination total={pages} value={page} onChange={setPage} /></Group>}
+        <ListPager paging={paging} total={list.data?.total} noun={['tarefa', 'tarefas']} />
       </Card>
       <TaskModal opened={creating} onClose={() => setCreating(false)} />
       <TaskModal opened={!!openId} taskId={openId} onClose={() => set({ tarefa: null })} />

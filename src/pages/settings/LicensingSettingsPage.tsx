@@ -9,6 +9,7 @@ import type { Agency, LicenseType, RecordStatus } from '../../api/types';
 import { LoadingBlock, PageHeader, StatusBadge } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { AGENCY_SPHERE_LABELS, AGENCY_SPHERES, DEFAULT_RENEWAL_NOTICE_DAYS, type AgencySphere } from '../../lib/shared';
+import { Paged } from '../../components/ListPager';
 
 const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
@@ -100,6 +101,7 @@ function AgenciesTab() {
       </Group>
       <Card withBorder padding={0}>
         {isLoading ? <LoadingBlock /> : (
+          <Paged items={rows} noun={['órgão', 'órgãos']} p="md">{(rows) => (
           <Table.ScrollContainer minWidth={700}>
             <Table verticalSpacing="sm">
               <Table.Thead>
@@ -118,6 +120,7 @@ function AgenciesTab() {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+          )}</Paged>
         )}
       </Card>
       <AgencyModal agency={editing} opened={open} onClose={() => setOpen(false)} />
@@ -195,13 +198,14 @@ function TypesTab() {
       </Group>
       <Card withBorder padding={0}>
         {isLoading ? <LoadingBlock /> : (
+          <Paged items={data} noun={['tipo de licença', 'tipos de licença']} p="md">{(rows) => (
           <Table.ScrollContainer minWidth={760}>
             <Table verticalSpacing="sm">
               <Table.Thead>
                 <Table.Tr><Table.Th>Tipo</Table.Th><Table.Th>Validade típica</Table.Th><Table.Th>Renovar com</Table.Th><Table.Th>Etapas</Table.Th><Table.Th>Situação</Table.Th><Table.Th w={50} /></Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {data?.map((t) => (
+                {rows.map((t) => (
                   <Table.Tr key={t.id}>
                     <Table.Td><Text fz="sm" fw={600}>{t.acronym} — {t.name}</Text><Text fz="xs" c="dimmed">{t.description}</Text></Table.Td>
                     <Table.Td><Text fz="sm">{t.defaultValidityMonths ? (t.defaultValidityMonths % 12 === 0 ? `${t.defaultValidityMonths / 12} anos` : `${t.defaultValidityMonths} meses`) : '—'}</Text></Table.Td>
@@ -214,6 +218,7 @@ function TypesTab() {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+          )}</Paged>
         )}
       </Card>
       <TypeModal type={editing} opened={open} onClose={() => setOpen(false)} />

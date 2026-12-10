@@ -8,6 +8,7 @@ import { LoadingBlock, StatusBadge } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { SHAPE_LABELS } from '../../lib/symbols';
 import { SymbolIcon } from '../editor/ElementPanel';
+import { Paged } from '../../components/ListPager';
 
 const SWATCHES = ['#dc2626', '#b91c1c', '#1d4ed8', '#0284c7', '#0891b2', '#16a34a', '#a16207', '#7c2d12', '#7c3aed', '#1e293b', '#db2777', '#f97316'];
 
@@ -86,13 +87,14 @@ export function ElementTypesSection() {
       </Group>
       <Card withBorder padding={0}>
         {isLoading ? <LoadingBlock /> : (
+          <Paged items={data} noun={['tipo de elemento', 'tipos de elemento']} p="md">{(rows) => (
           <Table.ScrollContainer minWidth={640}>
             <Table verticalSpacing="sm">
               <Table.Thead>
                 <Table.Tr><Table.Th>Símbolo / tipo</Table.Th><Table.Th>Descrição</Table.Th><Table.Th ta="right">Elementos</Table.Th><Table.Th>Situação</Table.Th><Table.Th w={50} /></Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {data?.map((t) => (
+                {rows.map((t) => (
                   <Table.Tr key={t.id}>
                     <Table.Td>
                       <Group gap={10} wrap="nowrap">
@@ -119,6 +121,7 @@ export function ElementTypesSection() {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+          )}</Paged>
         )}
       </Card>
       <TypeModal type={editing} opened={open} onClose={() => setOpen(false)} />

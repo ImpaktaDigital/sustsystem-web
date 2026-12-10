@@ -6,6 +6,7 @@ import { api } from '../../api/client';
 import type { DocumentCategory } from '../../api/types';
 import { LoadingBlock, PageHeader, StatusBadge } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
+import { Paged } from '../../components/ListPager';
 
 function CategoryModal({ category, opened, onClose }: { category: DocumentCategory | null; opened: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -73,13 +74,14 @@ export function DocumentCategoriesPage() {
       />
       <Card withBorder padding={0}>
         {isLoading ? <LoadingBlock /> : (
+          <Paged items={data} noun={['categoria', 'categorias']} p="md">{(rows) => (
           <Table.ScrollContainer minWidth={640}>
             <Table verticalSpacing="sm">
               <Table.Thead>
                 <Table.Tr><Table.Th>Categoria</Table.Th><Table.Th>Descrição</Table.Th><Table.Th ta="right">Documentos</Table.Th><Table.Th>Situação</Table.Th><Table.Th w={50} /></Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {data?.map((c) => (
+                {rows.map((c) => (
                   <Table.Tr key={c.id}>
                     <Table.Td><Text fz="sm" fw={600}>{c.name}</Text></Table.Td>
                     <Table.Td><Text fz="sm" c="dimmed">{c.description}</Text></Table.Td>
@@ -101,6 +103,7 @@ export function DocumentCategoriesPage() {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+          )}</Paged>
         )}
       </Card>
       <CategoryModal category={editing} opened={open} onClose={() => setOpen(false)} />

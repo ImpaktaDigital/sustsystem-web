@@ -1,4 +1,4 @@
-import { Anchor, Button, Card, Chip, Group, Pagination, Select, Stack, Switch, Table, Text, TextInput } from '@mantine/core';
+import { Anchor, Button, Card, Chip, Group, Select, Stack, Switch, Table, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconFileText, IconPaperclip, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -11,6 +11,8 @@ import { DOCUMENT_EXPIRING_DAYS } from '../lib/shared';
 import { DocumentDrawer } from './DocumentDrawer';
 import { DocumentFormModal } from './DocumentFormModal';
 import { DocumentStatusBadge, DueText, ExpiryText } from './ui';
+import { ListPager } from '../components/ListPager';
+import { usePaging } from '../lib/paging';
 
 const SITUATIONS: Array<{ value: DocumentSituation | 'all'; label: string; key: keyof DocumentSummary; color?: string }> = [
   { value: 'all', label: 'Todos', key: 'total' },
@@ -42,7 +44,8 @@ export function DocumentsPanel({ clientId, enterpriseId, processId, licenseId, s
   const [debounced] = useDebouncedValue(search.trim(), 300);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [archived, setArchived] = useState(false);
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, setPage, pageSize } = paging;
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -53,17 +56,16 @@ export function DocumentsPanel({ clientId, enterpriseId, processId, licenseId, s
   });
   const categoriesQ = useQuery({ queryKey: ['document-categories'], queryFn: () => api.get<DocumentCategory[]>('/document-categories') });
   const listQ = useQuery({
-    queryKey: ['documents', 'list', scope, situation, debounced, categoryId, archived, page],
+    queryKey: ['documents', 'list', scope, situation, debounced, categoryId, archived, page, pageSize],
     queryFn: () => api.get<Paginated<DocumentItem>>('/documents', {
       ...scope, situation: situation === 'all' ? undefined : situation, q: debounced || undefined,
-      categoryId: categoryId ?? undefined, archived: archived || undefined, page, pageSize: 20,
+      categoryId: categoryId ?? undefined, archived: archived || undefined, page, pageSize,
     }),
     placeholderData: (prev) => prev,
   });
 
   const summary = summaryQ.data;
   const items = listQ.data?.items ?? [];
-  const pages = listQ.data ? Math.ceil(listQ.data.total / listQ.data.pageSize) : 0;
 
   return (
     <Stack>
@@ -156,7 +158,7 @@ export function DocumentsPanel({ clientId, enterpriseId, processId, licenseId, s
           </Table.ScrollContainer>
         )}
       </Card>
-      {pages > 1 && <Pagination total={pages} value={page} onChange={setPage} size="sm" />}
+      <ListPager paging={paging} total={listQ.data?.total} noun={['documento', 'documentos']} />
 
       <DocumentFormModal opened={creating} onClose={() => setCreating(false)} clientId={clientId} enterpriseId={enterpriseId} processId={processId} licenseId={licenseId} onSaved={(d) => setSelected(d.id)} />
       <DocumentDrawer documentId={selected} onClose={() => setSelected(null)} />

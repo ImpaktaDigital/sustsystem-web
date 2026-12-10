@@ -8,6 +8,7 @@ import { SURVEY_STATUS_LABELS, type SurveyStatus, type SurveySummary } from '../
 import { EmptyState, LoadingBlock, PageHeader } from '../../components/common';
 import { formatDateTime } from '../../lib/masks';
 import { MapView, type MapPoint } from '../../map/MapView';
+import { Paged } from '../../components/ListPager';
 
 export const SURVEY_STATUS_COLORS: Record<SurveyStatus, string> = { RECEIVED: 'orange', APPROVED: 'forest', REJECTED: 'red' };
 
@@ -45,13 +46,14 @@ export function SurveysPage() {
             {isLoading ? <LoadingBlock /> : !data?.length ? (
               <EmptyState>{status === 'RECEIVED' ? 'Nenhum levantamento aguardando triagem.' : 'Nenhum levantamento.'}</EmptyState>
             ) : (
+              <Paged items={data} noun={['levantamento', 'levantamentos']} resetOn={[status]} p="md">{(rows) => (
               <Table.ScrollContainer minWidth={720}>
                 <Table verticalSpacing="sm" highlightOnHover>
                   <Table.Thead>
                     <Table.Tr><Table.Th>Levantamento</Table.Th><Table.Th>Cliente / empreendimento</Table.Th><Table.Th>Coletado por</Table.Th><Table.Th>Itens</Table.Th><Table.Th>Recebido</Table.Th></Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
-                    {data.map((s) => (
+                    {rows.map((s) => (
                       <Table.Tr key={s.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/levantamentos/${s.id}`)}>
                         <Table.Td>
                           <Group gap={6} wrap="nowrap"><IconDeviceMobile size={16} color="var(--mantine-color-dimmed)" /><Text fz="sm" fw={600}>{s.title}</Text></Group>
@@ -83,6 +85,7 @@ export function SurveysPage() {
                   </Table.Tbody>
                 </Table>
               </Table.ScrollContainer>
+              )}</Paged>
             )}
           </Card>
         </Grid.Col>

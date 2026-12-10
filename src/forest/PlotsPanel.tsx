@@ -8,6 +8,7 @@ import { notifyError, notifySuccess } from '../components/notify';
 import { MapView } from '../map/MapView';
 import { capToD, equivalentDiameter, formatNumber, round, treeWarnings, type TreeCondition } from '../lib/shared';
 import { SpeciesPicker, ThreatBadge, type SpeciesValue } from './species';
+import { Paged } from '../components/ListPager';
 
 const decimal = { decimalSeparator: ',', thousandSeparator: '.' } as const;
 
@@ -66,9 +67,10 @@ export function PlotsPanel({ inv, canCollect }: { inv: ForestInventoryDetail; ca
           {!inv.plots.length ? (
             <Text fz="sm" c="dimmed">Nenhuma parcela. Lance pelo app de campo (com GPS), crie aqui ou importe uma planilha.</Text>
           ) : (
+            <Paged items={inv.plots} noun={['parcela', 'parcelas']}>{(rows) => (
             <ScrollArea.Autosize mah={460}>
               <Stack gap={4}>
-                {inv.plots.map((p) => (
+                {rows.map((p) => (
                   <Group key={p.id} className="plot-row" data-active={p.id === plotId || undefined} onClick={() => setPlotId(p.id)} justify="space-between" wrap="nowrap">
                     <div style={{ minWidth: 0 }}>
                       <Group gap={6}>
@@ -88,6 +90,7 @@ export function PlotsPanel({ inv, canCollect }: { inv: ForestInventoryDetail; ca
                 ))}
               </Stack>
             </ScrollArea.Autosize>
+            )}</Paged>
           )}
         </Card>
         <Card withBorder padding="sm" style={{ gridColumn: 'span 2' }} className="trees-card">
@@ -250,13 +253,14 @@ function TreesOfPlot({ inv, plot, trees, editable, loading }: { inv: ForestInven
       {loading ? <Text fz="sm" c="dimmed">Carregando…</Text> : !trees.length ? (
         <Text fz="sm" c="dimmed">Nenhuma árvore nesta parcela.</Text>
       ) : (
+        <Paged items={trees} noun={['árvore', 'árvores']} resetOn={[plot.id]}>{(rows) => (
         <ScrollArea.Autosize mah={420}>
           <Table fz="sm" striped highlightOnHover stickyHeader>
             <Table.Thead>
               <Table.Tr><Table.Th>Nº</Table.Th><Table.Th>Espécie</Table.Th><Table.Th ta="right">{unit} (cm)</Table.Th><Table.Th ta="right">H (m)</Table.Th><Table.Th /></Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {trees.map((t) => {
+              {rows.map((t) => {
                 const below = Math.max(...t.diameters) < inv.minDiameter;
                 return (
                   <Table.Tr key={t.id} data-muted={below || undefined}>
@@ -286,6 +290,7 @@ function TreesOfPlot({ inv, plot, trees, editable, loading }: { inv: ForestInven
             </Table.Tbody>
           </Table>
         </ScrollArea.Autosize>
+        )}</Paged>
       )}
     </Stack>
   );
