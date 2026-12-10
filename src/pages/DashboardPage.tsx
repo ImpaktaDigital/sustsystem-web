@@ -1,17 +1,19 @@
 import { Anchor, Card, Group, SimpleGrid, Skeleton, Stack, Text, ThemeIcon, Title } from '@mantine/core';
 import {
   IconAlertTriangle, IconBuildingCommunity, IconChecklist, IconBuildingFactory2, IconCalendarDue, IconCertificate, IconFileCheck, IconHourglass, IconMapPin,
-  IconRefresh, IconUsers,
+  IconRefresh, IconTemperature, IconUsers,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import type { Agenda, DocumentSummary, EnterpriseFeatureCollection, LicensingSummary, Paginated, TaskCounts } from '../api/types';
+import type { Agenda, DocumentSummary, EnterpriseFeatureCollection, EnterpriseTemperatures, LicensingSummary, Paginated, TaskCounts } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { useBrand } from '../brand/BrandContext';
 import { Logo } from '../components/Logo';
+import { TemperatureLegend, TemperatureTable } from '../components/TemperaturePanel';
 import { dueText } from '../lib/shared';
+import { formatTemperature, temperatureBand } from '../lib/temperature';
 import { MapView } from '../map/MapView';
 
 function StatCard({ label, value, icon, to, loading, color = 'brand' }: { color?: 'brand' | 'accent'; label: string; value?: number; icon: ReactNode; to: string; loading: boolean }) {
@@ -49,13 +51,38 @@ export function DashboardPage() {
     enabled: can('enterprises.read'),
   });
 
-  const points = (geo.data?.features ?? []).map((f) => ({
-    id: f.properties.id,
-    longitude: f.geometry.coordinates[0],
-    latitude: f.geometry.coordinates[1],
-    title: f.properties.name,
-    subtitle: f.properties.clientName,
-  }));
+  const hasPoints = !!geo.data?.features.length;
+  // Temperatura atual (MET Norway) + média recente (NASA POWER); a API guarda em cache, aqui só renova a cada 15 min
+  const temps = useQuery({
+    queryKey: ['enterprises', 'temperatures'],
+    queryFn: () => api.get<EnterpriseTemperatures>('/enterprises/temperatures'),
+    enabled: can('enterprises.read') && hasPoints,
+    refetchInterval: 15 * 60_000,
+    staleTime: 10 * 60_000,
+  });
+
+  const points = useMemo(() => {
+    const byId = new Map((temps.data?.items ?? []).map((i) => [i.id, i]));
+    return (geo.data?.features ?? []).map((f) => {
+      const t = byId.get(f.properties.id);
+      const now = t?.current?.temperature;
+      const band = now != null ? temperatureBand(now) : undefined;
+      const details = [
+        ...(t?.current ? [`Agora: ${formatTemperature(t.current.temperature, true)}`] : []),
+        ...(t?.climate ? [`Média NASA (${t.climate.days} dias): ${formatTemperature(t.climate.mean, true)}`] : []),
+      ];
+      return {
+        id: f.properties.id,
+        longitude: f.geometry.coordinates[0],
+        latitude: f.geometry.coordinates[1],
+        title: f.properties.name,
+        subtitle: f.properties.clientName,
+        details,
+        badge: band && now != null ? { text: formatTemperature(now), bg: band.bg, fg: band.fg } : undefined,
+      };
+    });
+  }, [geo.data, temps.data]);
+  const names = useMemo(() => new Map(points.map((p) => [p.id, p.title])), [points]);
 
   return (
     <>
@@ -152,6 +179,21 @@ export function DashboardPage() {
             <Text fz="sm" c="dimmed">({points.length} com localização)</Text>
           </Group>
           <MapView height={440} points={points} onPointClick={(p) => navigate(`/empreendimentos/${p.id}`)} />
+          {temps.data && <TemperatureLegend />}
+        </Card>
+      )}
+
+      {can('enterprises.read') && hasPoints && (
+        <Card withBorder padding="lg" mt="lg">
+          <Group gap="xs" mb="sm">
+            <IconTemperature size={18} />
+            <Title order={4}>Temperatura nos empreendimentos</Title>
+          </Group>
+          {temps.isLoading ? <Skeleton h={160} /> : temps.data ? (
+            <TemperatureTable data={temps.data} names={names} />
+          ) : (
+            <Text c="dimmed" fz="sm">Não foi possível consultar a temperatura agora. Tentaremos de novo em alguns minutos.</Text>
+          )}
         </Card>
       )}
     </>
