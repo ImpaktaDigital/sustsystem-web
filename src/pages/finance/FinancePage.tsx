@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Card, Group, Pagination, SimpleGrid, Stack, Tabs, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Badge, Button, Card, Group, SimpleGrid, Stack, Tabs, Text, TextInput, Title } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconArrowDownLeft, IconArrowUpRight, IconCheck, IconPencil, IconPlus, IconReceipt, IconScale, IconSearch, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,6 +14,9 @@ import { EntryDrawer } from '../../finance/EntryDrawer';
 import { EntryModal } from '../../finance/EntryModal';
 import { InstallmentList } from '../../finance/InstallmentList';
 import { FINANCE_FLOW_HINTS, FINANCE_FLOW_LABELS, FINANCE_FLOWS, formatMoney } from '../../lib/shared';
+import { ListPager } from '../../components/ListPager';
+import { usePaging } from '../../lib/paging';
+import { Paged } from '../../components/ListPager';
 
 const TABS: Array<{ value: string; label: string; flow?: FinanceFlow }> = [
   { value: 'visao', label: 'Visão geral' },
@@ -144,12 +147,12 @@ function FlowPanel({ flow, onOpen, situation: raw, onSituation }: { flow: Financ
   const situation = SITUATIONS.find((s) => s.value === raw)?.value ?? 'open';
   const [search, setSearch] = useState('');
   const [debounced] = useDebouncedValue(search.trim(), 300);
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, setPage, pageSize } = paging;
   const list = useQuery({
-    queryKey: ['finance', 'installments', flow, situation, debounced, page],
-    queryFn: () => api.get<InstallmentPage>('/finance/installments', { flow, situation, q: debounced || undefined, page, pageSize: 30 }),
+    queryKey: ['finance', 'installments', flow, situation, debounced, page, pageSize],
+    queryFn: () => api.get<InstallmentPage>('/finance/installments', { flow, situation, q: debounced || undefined, page, pageSize }),
   });
-  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.pageSize)) : 1;
   const paidLabel = flow === 'RECEIVABLE' ? 'Recebidas' : flow === 'CLIENT_FEE' ? 'Quitadas' : 'Pagas';
 
   return (
@@ -173,7 +176,7 @@ function FlowPanel({ flow, onOpen, situation: raw, onSituation }: { flow: Financ
           {situation === 'open' && !debounced ? `Nada ${flow === 'PAYABLE' ? 'a pagar' : flow === 'RECEIVABLE' ? 'a receber' : 'pendente'}. Use “Novo lançamento” para registrar.` : 'Nenhuma parcela com estes filtros.'}
         </EmptyState>
       ) : <InstallmentList rows={list.data.items} onOpen={onOpen} />}
-      {pages > 1 && <Group justify="center" mt="md"><Pagination total={pages} value={page} onChange={setPage} /></Group>}
+      <ListPager paging={paging} total={list.data?.total} noun={['parcela', 'parcelas']} />
     </Card>
   );
 }
@@ -206,8 +209,9 @@ function CategoriesPanel() {
       {FINANCE_FLOWS.map((flow) => (
         <Card key={flow} withBorder padding="md">
           <Text fw={700} mb="xs">{FINANCE_FLOW_LABELS[flow]}</Text>
+          <Paged items={data.filter((c) => c.flow === flow)} noun={['categoria', 'categorias']}>{(rows) => (
           <Stack gap={4}>
-            {data.filter((c) => c.flow === flow).map((c) => (
+            {rows.map((c) => (
               <Group key={c.id} justify="space-between" wrap="nowrap" gap="xs">
                 {renaming?.id === c.id ? (
                   <form style={{ flex: 1 }} onSubmit={(e) => { e.preventDefault(); if (renaming.name.trim().length >= 2) update.mutate(renaming); }}>
@@ -227,6 +231,7 @@ function CategoriesPanel() {
               </Group>
             ))}
           </Stack>
+          )}</Paged>
           <form onSubmit={(e) => { e.preventDefault(); const name = (adding[flow] ?? '').trim(); if (name.length >= 2) create.mutate({ flow, name }); }}>
             <Group gap="xs" mt="sm" wrap="nowrap">
               <TextInput size="xs" placeholder="Nova categoria" aria-label={`Nova categoria — ${FINANCE_FLOW_LABELS[flow]}`} value={adding[flow] ?? ''} maxLength={80}

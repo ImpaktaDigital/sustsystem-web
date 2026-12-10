@@ -8,6 +8,7 @@ import { LoadingBlock, StatusBadge } from '../../components/common';
 import { LineSample } from '../../components/LineSample';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { LINE_STYLE_LABELS } from '../../lib/lineStyles';
+import { Paged } from '../../components/ListPager';
 
 const SWATCHES = ['#111827', '#78350f', '#a16207', '#0284c7', '#dc2626', '#1d4ed8', '#7c2d12', '#7c3aed', '#16a34a', '#db2777', '#f97316', '#64748b'];
 
@@ -85,13 +86,14 @@ export function LineTypesSection() {
       </Group>
       <Card withBorder padding={0}>
         {isLoading ? <LoadingBlock /> : (
+          <Paged items={data} noun={['tipo de linha', 'tipos de linha']} p="md">{(rows) => (
           <Table.ScrollContainer minWidth={640}>
             <Table verticalSpacing="sm">
               <Table.Thead>
                 <Table.Tr><Table.Th>Traço / tipo</Table.Th><Table.Th>Descrição</Table.Th><Table.Th ta="right">Linhas</Table.Th><Table.Th>Situação</Table.Th><Table.Th w={50} /></Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {data?.map((t) => (
+                {rows.map((t) => (
                   <Table.Tr key={t.id}>
                     <Table.Td>
                       <Group gap={10} wrap="nowrap">
@@ -121,6 +123,7 @@ export function LineTypesSection() {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+          )}</Paged>
         )}
       </Card>
       <TypeModal type={editing} opened={open} onClose={() => setOpen(false)} />

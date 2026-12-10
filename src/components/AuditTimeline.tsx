@@ -1,11 +1,12 @@
-import { Pagination, Stack, Text, Timeline } from '@mantine/core';
+import { Stack, Text, Timeline } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 import { api } from '../api/client';
 import type { AuditLog, Paginated } from '../api/types';
 import { formatDateTime } from '../lib/masks';
 import { PROCESS_EVENT_LABELS, STAGE_STATUS_LABELS, type ProcessEventKind, type StageStatus } from '../lib/shared';
 import { EmptyState, LoadingBlock } from './common';
+import { ListPager } from './ListPager';
+import { usePaging } from '../lib/paging';
 
 const ACTION_LABELS: Record<string, string> = {
   create: 'Cadastro criado',
@@ -94,10 +95,11 @@ function describe(log: AuditLog) {
 
 /** Histórico de alterações de uma entidade (RF40, US12, US20). */
 export function AuditTimeline({ entityType, entityId }: { entityType: string; entityId: string }) {
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, pageSize } = paging;
   const { data, isLoading } = useQuery({
-    queryKey: ['audit', entityType, entityId, page],
-    queryFn: () => api.get<Paginated<AuditLog>>('/audit-logs', { entityType, entityId, page, pageSize: 15 }),
+    queryKey: ['audit', entityType, entityId, page, pageSize],
+    queryFn: () => api.get<Paginated<AuditLog>>('/audit-logs', { entityType, entityId, page, pageSize }),
   });
 
   if (isLoading) return <LoadingBlock />;
@@ -113,7 +115,7 @@ export function AuditTimeline({ entityType, entityId }: { entityType: string; en
           </Timeline.Item>
         ))}
       </Timeline>
-      {data.total > data.pageSize && <Pagination total={Math.ceil(data.total / data.pageSize)} value={page} onChange={setPage} size="sm" />}
+      <ListPager paging={paging} total={data.total} noun={['registro', 'registros']} />
     </Stack>
   );
 }

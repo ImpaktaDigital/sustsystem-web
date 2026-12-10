@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Group, Pagination, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
+import { Badge, Button, Card, Group, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconPlus, IconSearch, IconTrees } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -10,6 +10,8 @@ import { useAuth } from '../../auth/AuthContext';
 import { EmptyState, LoadingBlock, PageHeader } from '../../components/common';
 import { NewInventoryModal } from '../../forest/InventoryForm';
 import { FOREST_PURPOSE_LABELS, formatNumber, INVENTORY_STATUS_LABELS, INVENTORY_STATUSES, SAMPLING_METHOD_LABELS, type InventoryStatus } from '../../lib/shared';
+import { ListPager } from '../../components/ListPager';
+import { usePaging } from '../../lib/paging';
 
 export const STATUS_COLORS: Record<InventoryStatus, string> = { PLANNING: 'gray', FIELD: 'blue', ANALYSIS: 'orange', DONE: 'green' };
 
@@ -20,12 +22,13 @@ export function InventoriesPage() {
   const [q, setQ] = useState('');
   const [debounced] = useDebouncedValue(q, 300);
   const [status, setStatus] = useState<string>('all');
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, setPage, pageSize } = paging;
   const [creating, setCreating] = useState(false);
   const listQ = useQuery({
-    queryKey: ['forest', 'inventories', debounced, status, page],
+    queryKey: ['forest', 'inventories', debounced, status, page, pageSize],
     queryFn: () => api.get<Paginated<ForestInventory>>('/forest/inventories', {
-      q: debounced || undefined, page, pageSize: 20,
+      q: debounced || undefined, page, pageSize,
       ...(status === 'archived' ? { archived: true } : status !== 'all' ? { status } : {}),
     }),
   });
@@ -72,7 +75,7 @@ export function InventoriesPage() {
               </Group>
             </Card>
           ))}
-          {listQ.data.total > 20 && <Pagination mt="sm" total={Math.ceil(listQ.data.total / 20)} value={page} onChange={setPage} />}
+          <ListPager paging={paging} total={listQ.data?.total} noun={['inventário', 'inventários']} />
         </Stack>
       )}
       <NewInventoryModal opened={creating} onClose={() => setCreating(false)} onCreated={(i) => navigate(`/inventarios/${i.id}`)} />

@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Group, Pagination, SegmentedControl, Table, Text, TextInput } from '@mantine/core';
+import { Badge, Button, Card, Group, SegmentedControl, Table, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -9,8 +9,8 @@ import type { Client, Paginated } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../components/common';
 import { formatDocument } from '../../lib/shared';
-
-const PAGE_SIZE = 20;
+import { ListPager } from '../../components/ListPager';
+import { usePaging } from '../../lib/paging';
 
 /** Lista e busca de clientes por nome, nome fantasia ou CPF/CNPJ (US13). */
 export function ClientsPage() {
@@ -18,12 +18,13 @@ export function ClientsPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ACTIVE');
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, setPage, pageSize } = paging;
   const [debounced] = useDebouncedValue(search, 300);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['clients', { search: debounced, status, page }],
-    queryFn: () => api.get<Paginated<Client>>('/clients', { search: debounced, status: status === 'ALL' ? undefined : status, page, pageSize: PAGE_SIZE }),
+    queryKey: ['clients', { search: debounced, status, page, pageSize }],
+    queryFn: () => api.get<Paginated<Client>>('/clients', { search: debounced, status: status === 'ALL' ? undefined : status, page, pageSize }),
     placeholderData: keepPreviousData,
   });
 
@@ -88,12 +89,7 @@ export function ClientsPage() {
           </Table.ScrollContainer>
         )}
 
-        {data && data.total > PAGE_SIZE && (
-          <Group justify="space-between" p="md">
-            <Text fz="sm" c="dimmed">{data.total} clientes</Text>
-            <Pagination total={Math.ceil(data.total / PAGE_SIZE)} value={page} onChange={setPage} size="sm" />
-          </Group>
-        )}
+        <ListPager paging={paging} total={data?.total} noun={['cliente', 'clientes']} p="md" />
       </Card>
     </>
   );

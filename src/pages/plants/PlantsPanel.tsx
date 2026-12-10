@@ -12,6 +12,7 @@ import { formatDateTime } from '../../lib/masks';
 import { buildPlantPdf } from '../../plants/buildPlantPdf';
 import { archivePlantPdf, downloadFromUrl } from '../../plants/archive';
 import { plantFileName, savePdf, specFromRecord } from '../../plants/spec';
+import { Paged } from '../../components/ListPager';
 
 const rev = (r: number) => `R${String(r).padStart(2, '0')}`;
 const date = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
@@ -71,13 +72,14 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
         )}
       </Group>
       {isLoading ? <LoadingBlock /> : !data?.length ? <EmptyState>Nenhuma planta emitida.</EmptyState> : (
+        <Paged items={data} noun={['planta', 'plantas']} p="md">{(rows) => (
         <Table.ScrollContainer minWidth={760}>
           <Table verticalSpacing="sm">
             <Table.Thead>
               <Table.Tr><Table.Th>Planta</Table.Th><Table.Th>Revisão</Table.Th><Table.Th>Data</Table.Th><Table.Th>Responsável técnico</Table.Th><Table.Th>Folha / escala</Table.Th><Table.Th>Emitida</Table.Th><Table.Th w={150} /></Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {data.map((p) => (
+              {rows.map((p) => (
                 <Table.Tr key={p.id}>
                   <Table.Td>
                     <Group gap={6} wrap="nowrap"><IconFileTypePdf size={18} color="var(--mantine-color-red-7)" /><Text fz="sm" fw={600}>{p.title}</Text></Group>
@@ -102,6 +104,7 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
+        )}</Paged>
       )}
     </Card>
   );

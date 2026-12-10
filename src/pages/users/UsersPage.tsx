@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ActionIcon, Alert, Button, Card, Group, Menu, Modal, Pagination, PasswordInput, Select, Stack, Table, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Alert, Button, Card, Group, Menu, Modal, PasswordInput, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
 import { IconDots, IconMailForward, IconPencil, IconPlus, IconSearch, IconTrash, IconUserOff, IconUserCheck } from '@tabler/icons-react';
@@ -15,8 +15,9 @@ import { notifyError, notifySuccess } from '../../components/notify';
 import { formatDateTime } from '../../lib/masks';
 import { ROLE_LABELS, ROLES } from '../../lib/shared';
 import { PASSWORD_HINT, passwordSchema } from '../auth/passwordRules';
+import { ListPager } from '../../components/ListPager';
+import { usePaging } from '../../lib/paging';
 
-const PAGE_SIZE = 20;
 const roleOptions = ROLES.filter((r) => r !== 'CLIENT').map((r) => ({ value: r, label: ROLE_LABELS[r] }));
 
 const inviteSchema = z.object({
@@ -102,15 +103,16 @@ export function UsersPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [role, setRole] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, setPage, pageSize } = paging;
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<Member | null>(null);
   const [debounced] = useDebouncedValue(search, 300);
   const manage = can('users.manage');
 
   const { data, isLoading } = useQuery({
-    queryKey: ['users', { search: debounced, role, page }],
-    queryFn: () => api.get<Paginated<Member>>('/users', { search: debounced, role, page, pageSize: PAGE_SIZE }),
+    queryKey: ['users', { search: debounced, role, page, pageSize }],
+    queryFn: () => api.get<Paginated<Member>>('/users', { search: debounced, role, page, pageSize }),
     placeholderData: keepPreviousData,
   });
 
@@ -222,9 +224,7 @@ export function UsersPage() {
             </Table>
           </Table.ScrollContainer>
         )}
-        {data && data.total > PAGE_SIZE && (
-          <Group justify="flex-end" p="md"><Pagination total={Math.ceil(data.total / PAGE_SIZE)} value={page} onChange={setPage} size="sm" /></Group>
-        )}
+        <ListPager paging={paging} total={data?.total} noun={['membro', 'membros']} p="md" />
       </Card>
       <InviteModal opened={inviting} onClose={() => setInviting(false)} />
       <EditModal member={editing} onClose={() => setEditing(null)} />

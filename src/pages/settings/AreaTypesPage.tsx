@@ -8,6 +8,7 @@ import { api } from '../../api/client';
 import type { AreaType } from '../../api/types';
 import { LoadingBlock, PageHeader, StatusBadge } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
+import { Paged } from '../../components/ListPager';
 
 const SWATCHES = ['#facc15', '#f97316', '#16a34a', '#0d9488', '#a16207', '#4d7c0f', '#0284c7', '#dc2626', '#7c3aed', '#78716c', '#db2777', '#1e293b'];
 
@@ -91,13 +92,14 @@ export function AreaTypesPage() {
       </Group>
       <Card withBorder padding={0}>
         {isLoading ? <LoadingBlock /> : (
+          <Paged items={data} noun={['tipo de área', 'tipos de área']} p="md">{(rows) => (
           <Table.ScrollContainer minWidth={640}>
             <Table verticalSpacing="sm">
               <Table.Thead>
                 <Table.Tr><Table.Th>Tipo</Table.Th><Table.Th>Descrição</Table.Th><Table.Th ta="right">Áreas</Table.Th><Table.Th>Situação</Table.Th><Table.Th w={50} /></Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {data?.map((t) => (
+                {rows.map((t) => (
                   <Table.Tr key={t.id}>
                     <Table.Td>
                       <Group gap={8} wrap="nowrap">
@@ -124,6 +126,7 @@ export function AreaTypesPage() {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+          )}</Paged>
         )}
       </Card>
         </Tabs.Panel>

@@ -1,4 +1,4 @@
-import { Button, Card, Checkbox, Grid, Group, Pagination, SegmentedControl, Select, Stack, Switch, Text, Title } from '@mantine/core';
+import { Button, Card, Checkbox, Grid, Group, SegmentedControl, Select, Stack, Switch, Text, Title } from '@mantine/core';
 import { IconChecks } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -9,6 +9,8 @@ import { EmptyState, LoadingBlock, PageHeader } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { NOTIFICATION_CATEGORIES, NOTIFICATION_CATEGORY_LABELS } from '../../lib/shared';
 import { NotificationRow, useNotificationActions } from '../../notifications/ui';
+import { ListPager } from '../../components/ListPager';
+import { usePaging } from '../../lib/paging';
 
 type View = 'unread' | 'all' | 'history';
 
@@ -16,16 +18,16 @@ type View = 'unread' | 'all' | 'history';
 export function NotificationsPage() {
   const [view, setView] = useState<View>('unread');
   const [category, setCategory] = useState<NotificationCategory | null>(null);
-  const [page, setPage] = useState(1);
+  const paging = usePaging();
+  const { page, setPage, pageSize } = paging;
   const { read, unread, open } = useNotificationActions();
 
   const list = useQuery({
-    queryKey: ['notifications', 'list', view, category, page],
+    queryKey: ['notifications', 'list', view, category, page, pageSize],
     queryFn: () => api.get<NotificationPage>('/notifications', {
-      unread: view === 'unread' || undefined, includeResolved: view === 'history' || undefined, category: category ?? undefined, page, pageSize: 30,
+      unread: view === 'unread' || undefined, includeResolved: view === 'history' || undefined, category: category ?? undefined, page, pageSize,
     }),
   });
-  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.pageSize)) : 1;
 
   return (
     <>
@@ -69,7 +71,7 @@ export function NotificationsPage() {
                 ))}
               </Stack>
             )}
-            {pages > 1 && <Group justify="center" mt="md"><Pagination total={pages} value={page} onChange={setPage} /></Group>}
+            <ListPager paging={paging} total={list.data?.total} noun={['aviso', 'avisos']} />
           </Card>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 4 }}>
