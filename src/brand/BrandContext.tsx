@@ -73,14 +73,15 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   }, [tones]);
 
   useEffect(() => {
-    document.title = me && name ? `${name} · SustSystem` : 'SustSystem';
+    // Só define o título base; o PageHeader de cada página acrescenta o nome dela na frente
+    if (!document.title.includes(' · ') || !me) document.title = me && name ? `${name} · SustSystem` : 'SustSystem';
   }, [me, name]);
 
   useFavicon(active.logoUrl, active.logoOnPrimary ? tones.brand.plate : null);
 
   return (
     <BrandContext.Provider value={value}>
-      <MantineProvider theme={theme} cssVariablesResolver={resolver} defaultColorScheme="light">{children}</MantineProvider>
+      <MantineProvider theme={theme} cssVariablesResolver={resolver} defaultColorScheme="auto">{children}</MantineProvider>
     </BrandContext.Provider>
   );
 }

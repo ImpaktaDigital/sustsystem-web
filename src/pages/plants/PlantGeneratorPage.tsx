@@ -402,7 +402,7 @@ export function PlantGeneratorPage() {
             {!ready && <Alert variant="light" color="yellow" mb="sm">{kind === 'DELIMITATION' ? 'Selecione ao menos uma área' : 'Informe a localização do empreendimento ou selecione uma área'} e o responsável técnico.</Alert>}
             {stale && <Alert variant="light" color="slateBlue" mb="sm" p="xs">As opções mudaram. Atualize a prévia para conferir.</Alert>}
             {progress && <Group gap="xs" mb="sm"><Loader size="xs" /><Text fz="sm">{progress}</Text></Group>}
-            <Box style={{ height: '78vh', border: '1px solid var(--mantine-color-gray-3)', borderRadius: 8, overflow: 'hidden', background: 'var(--mantine-color-gray-1)' }}>
+            <Box style={{ height: '78vh', border: '1px solid var(--mantine-color-default-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--mantine-color-gray-1)' }}>
               {preview ? (
                 <iframe title="Prévia da planta" src={preview.url} style={{ width: '100%', height: '100%', border: 0 }} data-testid="plant-preview" />
               ) : (

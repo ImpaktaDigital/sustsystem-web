@@ -1,8 +1,10 @@
 body {
   background: var(--mantine-color-gray-0);
 }
+[data-mantine-color-scheme='dark'] body { background: var(--mantine-color-dark-8); }
 
 .maplibregl-popup-content {
+  color: #191919;
   font-family: var(--mantine-font-family);
   padding: 8px 12px;
   border-radius: 8px;
@@ -13,7 +15,7 @@ body {
   width: 100%;
   border-radius: var(--mantine-radius-md);
   overflow: hidden;
-  border: 1px solid var(--mantine-color-gray-3);
+  border: 1px solid var(--mantine-color-default-border);
 }
 
 .map-basemap-toggle {
@@ -110,6 +112,8 @@ body {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.92);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --mantine-color-text: #191919;
+  color: #191919;
 }
 .area-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; border: 1px solid rgba(0, 0, 0, 0.25); }
 
@@ -180,7 +184,7 @@ body {
 .stat-card { transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease; }
 .stat-card:hover { transform: translateY(-2px); box-shadow: var(--mantine-shadow-sm); border-color: var(--brand-solid); }
 .stat-card[data-color='accent']:hover { border-color: var(--accent-solid); }
-.auth-bg { background: linear-gradient(160deg, var(--brand-soft) 0%, #fafbfa 55%, var(--accent-soft) 100%); }
+.auth-bg { background: linear-gradient(160deg, var(--brand-soft) 0%, var(--mantine-color-body) 55%, var(--accent-soft) 100%); }
 .auth-card { position: relative; overflow: hidden; }
 .auth-card::before {
   content: '';
@@ -198,7 +202,7 @@ body {
   max-width: 100%;
   height: 130px;
   padding: 16px;
-  border: 1px dashed var(--mantine-color-gray-4);
+  border: 1px dashed var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-md);
   background: #fff;
 }
@@ -208,7 +212,7 @@ body {
   align-items: center;
   gap: 8px;
   padding: 5px 12px 5px 6px;
-  border: 1px solid var(--mantine-color-gray-3);
+  border: 1px solid var(--mantine-color-default-border);
   border-radius: 20px;
   font-size: 13px;
 }
@@ -216,16 +220,19 @@ body {
 .brand-preset[data-selected] { font-weight: 600; background: var(--brand-soft); }
 .brand-preset span { width: 22px; height: 22px; border-radius: 50%; }
 .mock {
+  color-scheme: light;
+  color: #191919;
+  --mantine-color-default-border: #dee2e6;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
   padding: 18px;
-  border: 1px solid var(--mantine-color-gray-3);
+  border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-md);
   font-size: 12px;
 }
-.mock-card { width: 100%; max-width: 220px; padding: 12px; border: 1px solid var(--mantine-color-gray-3); border-radius: 10px; background: #fff; }
+.mock-card { width: 100%; max-width: 220px; padding: 12px; border: 1px solid var(--mantine-color-default-border); border-radius: 10px; background: #fff; }
 .mock-card i { display: block; height: 16px; margin-top: 8px; border-radius: 5px; background: var(--mantine-color-gray-1); }
 .mock-button { display: block; width: 100%; max-width: 220px; margin-top: 10px; padding: 6px; border-radius: 8px; text-align: center; font-weight: 600; background: var(--brand-solid); color: var(--brand-on); }
 .mock-phone { width: 220px; max-width: 100%; margin: 0 auto; padding: 0 0 14px; gap: 8px; border-radius: 20px; overflow: hidden; background: var(--mantine-color-gray-0); }
@@ -237,7 +244,7 @@ body {
 .org-brand { display: inline-flex; align-items: center; gap: 12px; }
 .org-brand-name {
   padding-left: 12px;
-  border-left: 1px solid var(--mantine-color-gray-4);
+  border-left: 1px solid var(--mantine-color-default-border);
   font-weight: 750;
   font-size: 17px;
   line-height: 1.5;
@@ -256,49 +263,49 @@ body {
 }
 
 /* ───────────── Notificações, agenda e tarefas (Parte 8) ───────────── */
-.notification-item { padding: 10px 14px; border-bottom: 1px solid var(--mantine-color-gray-2); position: relative; }
+.notification-item { padding: 10px 14px; border-bottom: 1px solid var(--mantine-color-default-border); position: relative; }
 .notification-item:last-child { border-bottom: 0; }
-.notification-item:has([data-unread]) { background: var(--mantine-color-brand-0); }
+.notification-item:has([data-unread]) { background: var(--mantine-color-brand-light); }
 .notification-row[data-resolved] { opacity: 0.6; }
 .notification-row .unread-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mantine-color-red-6); flex: 0 0 auto; margin-top: 6px; }
 
-.agenda-row { display: block; width: 100%; padding: 10px 8px; border-bottom: 1px solid var(--mantine-color-gray-2); border-radius: 6px; }
-.agenda-row:hover, .task-row:hover { background: var(--mantine-color-gray-0); }
+.agenda-row { display: block; width: 100%; padding: 10px 8px; border-bottom: 1px solid var(--mantine-color-default-border); border-radius: 6px; }
+.agenda-row:hover, .task-row:hover { background: var(--mantine-color-default-hover); }
 .agenda-date { width: 64px; flex: 0 0 auto; text-align: center; }
 
-.task-row { padding: 10px 8px; border-bottom: 1px solid var(--mantine-color-gray-2); border-radius: 6px; }
+.task-row { padding: 10px 8px; border-bottom: 1px solid var(--mantine-color-default-border); border-radius: 6px; }
 .task-row[data-finished] { opacity: 0.75; }
 
 .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.month-cell { min-height: 92px; border: 1px solid var(--mantine-color-gray-3); border-radius: 6px; padding: 4px; display: flex; flex-direction: column; gap: 2px; background: #fff; }
-.month-cell[data-outside] { background: var(--mantine-color-gray-0); }
+.month-cell { min-height: 92px; border: 1px solid var(--mantine-color-default-border); border-radius: 6px; padding: 4px; display: flex; flex-direction: column; gap: 2px; background: var(--mantine-color-body); }
+.month-cell[data-outside] { background: var(--mantine-color-default-hover); }
 .month-cell[data-today] { border-color: var(--mantine-color-brand-6); box-shadow: inset 0 0 0 1px var(--mantine-color-brand-6); }
-.month-chip { display: block; width: 100%; border-left: 3px solid; padding: 1px 4px; border-radius: 3px; background: var(--mantine-color-gray-1); }
-.month-chip[data-overdue] { background: var(--mantine-color-red-0); }
+.month-chip { display: block; width: 100%; border-left: 3px solid; padding: 1px 4px; border-radius: 3px; background: var(--mantine-color-default-hover); }
+.month-chip[data-overdue] { background: var(--mantine-color-red-light); }
 @media (max-width: 640px) { .month-cell { min-height: 64px; } }
 @media (min-width: 62em) { .dashboard-agenda { grid-column: span 2; } }
 
 /* ───────────── Financeiro (Fase 8C) ───────────── */
-.chart-tooltip { position: absolute; top: 8px; transform: translateX(-50%); min-width: 200px; background: #fff; border: 1px solid var(--mantine-color-gray-3); border-radius: 8px; padding: 8px 10px; box-shadow: 0 4px 14px rgba(0,0,0,.08); pointer-events: none; }
-.installment-row { padding: 10px 8px; border-bottom: 1px solid var(--mantine-color-gray-2); }
+.chart-tooltip { position: absolute; top: 8px; transform: translateX(-50%); min-width: 200px; background: var(--mantine-color-body); border: 1px solid var(--mantine-color-default-border); border-radius: 8px; padding: 8px 10px; box-shadow: 0 4px 14px rgba(0,0,0,.08); pointer-events: none; }
+.installment-row { padding: 10px 8px; border-bottom: 1px solid var(--mantine-color-default-border); }
 .installment-row:last-child { border-bottom: 0; }
-.installment-row:hover { background: var(--mantine-color-gray-0); }
+.installment-row:hover { background: var(--mantine-color-default-hover); }
 .installment-row[data-late] { box-shadow: inset 3px 0 0 var(--mantine-color-red-6); }
 .finance-tile { height: 100%; }
 
 /* Inventário florestal */
 .plot-row { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
-.plot-row:hover { background: var(--mantine-color-gray-0); }
-.plot-row[data-active] { background: var(--mantine-color-blue-0); box-shadow: inset 3px 0 0 var(--mantine-color-blue-6); }
+.plot-row:hover { background: var(--mantine-color-default-hover); }
+.plot-row[data-active] { background: var(--mantine-color-blue-light); box-shadow: inset 3px 0 0 var(--mantine-color-blue-6); }
 .trees-card tr[data-muted] td { color: var(--mantine-color-dimmed); }
-.tree-entry { padding: 10px; border: 1px dashed var(--mantine-color-gray-4); border-radius: 8px; background: var(--mantine-color-gray-0); }
+.tree-entry { padding: 10px; border: 1px dashed var(--mantine-color-default-border); border-radius: 8px; background: var(--mantine-color-default-hover); }
 .forest-report { max-width: 980px; font-size: 13px; line-height: 1.5; }
 .forest-report .report-title { margin: 0 0 4px; font-size: 20px; }
 .forest-report .report-meta { color: var(--mantine-color-dimmed); margin-top: 0; }
-.forest-report .report-h { font-size: 15px; margin: 22px 0 8px; border-bottom: 1px solid var(--mantine-color-gray-3); padding-bottom: 4px; }
+.forest-report .report-h { font-size: 15px; margin: 22px 0 8px; border-bottom: 1px solid var(--mantine-color-default-border); padding-bottom: 4px; }
 .forest-report .report-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-.forest-report .report-table td, .forest-report .report-table th { border: 1px solid var(--mantine-color-gray-3); padding: 4px 6px; text-align: left; vertical-align: top; }
-.forest-report .report-table th { background: var(--mantine-color-gray-0); }
+.forest-report .report-table td, .forest-report .report-table th { border: 1px solid var(--mantine-color-default-border); padding: 4px 6px; text-align: left; vertical-align: top; }
+.forest-report .report-table th { background: var(--mantine-color-default-hover); }
 .forest-report .report-table.compact { font-size: 11px; }
 .forest-report .report-table.compact td:not(:first-child):not(:nth-child(2)) { text-align: right; }
 .forest-report .report-table:not(.compact) td:first-child { width: 42%; }
@@ -321,3 +328,51 @@ body {
   white-space: nowrap;
 }
 .temp-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
+
+/* ───────────── Acessibilidade (preferências em src/a11y; atributos no <html>) ───────────── */
+.skip-link {
+  position: fixed;
+  left: 8px;
+  top: -60px;
+  z-index: 10000;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  font-weight: 700;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  text-decoration: underline;
+}
+.skip-link:focus { top: 8px; }
+main:focus { outline: none; }
+/* Foco sempre visível ao navegar pelo teclado (inclusive linhas de tabela clicáveis) */
+:focus-visible { outline: 2px solid var(--mantine-primary-color-filled); outline-offset: 2px; }
+.clickable-row:focus-visible td { background: var(--mantine-color-default-hover); }
+
+html[data-underline-links] a:not(.mantine-NavLink-root):not([aria-label="Ir para o painel"]):not(.mantine-Button-root):not(.list-card):not(.stat-card) { text-decoration: underline !important; }
+
+html[data-reduce-motion] *, html[data-reduce-motion] *::before, html[data-reduce-motion] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Alto contraste: textos secundários com a cor do texto, bordas e foco reforçados */
+html[data-high-contrast] {
+  --mantine-color-dimmed: var(--mantine-color-text);
+  --mantine-color-placeholder: var(--mantine-color-gray-7);
+  --mantine-color-default-border: var(--mantine-color-gray-7);
+}
+html[data-high-contrast][data-mantine-color-scheme='dark'] {
+  --mantine-color-placeholder: var(--mantine-color-gray-4);
+  --mantine-color-default-border: var(--mantine-color-gray-4);
+}
+html[data-high-contrast] :focus-visible { outline: 3px solid #ffbf00; outline-offset: 2px; box-shadow: 0 0 0 5px #000; }
+html[data-high-contrast] .mantine-Card-root, html[data-high-contrast] .mantine-Paper-root[data-with-border] { border-width: 2px; }
+
+/* VLibras: escondido quando o usuário desliga o tradutor */
+html[data-vlibras='off'] #vlibras-access-wrapper, html[data-vlibras='off'] #vlibras-app-root { display: none !important; }

@@ -594,7 +594,7 @@ export function EditorPage() {
     <Box h="100dvh" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="brand-strip" />
       {/* Toolbar */}
-      <Group px="sm" py={6} gap="xs" wrap="wrap" style={{ borderBottom: '1px solid var(--mantine-color-gray-3)' }}>
+      <Group px="sm" py={6} gap="xs" wrap="wrap" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
         <Tooltip label="Voltar ao empreendimento">
           <ActionIcon component={Link} to={`/empreendimentos/${id}`} variant="subtle" aria-label="Voltar ao empreendimento" onClick={(e) => { if (dirty) { e.preventDefault(); guard(() => { stopEditing(); navigate(`/empreendimentos/${id}`); }); } }}>
             <IconArrowLeft size={18} />
@@ -722,7 +722,7 @@ export function EditorPage() {
         </Box>
 
         {/* Painel lateral */}
-        <Box w={narrow ? '100%' : 420} style={{ borderLeft: narrow ? undefined : '1px solid var(--mantine-color-gray-3)', display: 'flex', flexDirection: 'column', minHeight: 0, maxHeight: narrow ? '50vh' : undefined }}>
+        <Box w={narrow ? '100%' : 420} style={{ borderLeft: narrow ? undefined : '1px solid var(--mantine-color-default-border)', display: 'flex', flexDirection: 'column', minHeight: 0, maxHeight: narrow ? '50vh' : undefined }}>
           <Tabs value={tab} onChange={setTab} style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
             <Tabs.List grow>
               <Tabs.Tab value="layers">Camadas ({listed.length})</Tabs.Tab>
@@ -832,7 +832,7 @@ export function EditorPage() {
       </Box>
 
       {/* Rodapé: coordenadas do cursor e status */}
-      <Group px="sm" py={4} gap="lg" justify="space-between" wrap="nowrap" style={{ borderTop: '1px solid var(--mantine-color-gray-3)' }} fz="xs">
+      <Group px="sm" py={4} gap="lg" justify="space-between" wrap="nowrap" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }} fz="xs">
         <Group gap="sm" wrap="nowrap">
           <CrsSelect value={crs} onChange={setCrs} />
           <CursorReadout crs={crs} listeners={cursorListeners.current} />

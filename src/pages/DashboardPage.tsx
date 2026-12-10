@@ -24,7 +24,7 @@ function StatCard({ label, value, icon, to, loading, color = 'brand' }: { color?
       <Group justify="space-between" wrap="nowrap">
         <div>
           <Text fz="xs" c="dimmed" tt="uppercase" fw={700}>{label}</Text>
-          {loading ? <Skeleton h={34} w={60} mt={4} /> : <Text fz={30} fw={700} c="dark">{value ?? 0}</Text>}
+          {loading ? <Skeleton h={34} w={60} mt={4} /> : <Text fz={30} fw={700} c="var(--mantine-color-text)">{value ?? 0}</Text>}
         </div>
         <ThemeIcon size={48} radius="md" variant="light" color={color}>{icon}</ThemeIcon>
       </Group>
@@ -129,7 +129,7 @@ export function DashboardPage() {
               <Stack gap={6}>
                 {upcoming.map((i) => (
                   <Group key={`${i.source}:${i.sourceId}`} justify="space-between" wrap="nowrap" gap="sm">
-                    <Anchor component={Link} to={i.link} fz="sm" c="dark" lineClamp={1} style={{ minWidth: 0 }}>{i.title}{i.context ? <Text span c="dimmed" fz="xs">{` · ${i.context}`}</Text> : null}</Anchor>
+                    <Anchor component={Link} to={i.link} fz="sm" c="var(--mantine-color-text)" lineClamp={1} style={{ minWidth: 0 }}>{i.title}{i.context ? <Text span c="dimmed" fz="xs">{` · ${i.context}`}</Text> : null}</Anchor>
                     <Text fz="sm" fw={600} c={i.daysLeft < 0 ? 'red' : i.daysLeft === 0 ? 'orange' : 'dimmed'} style={{ whiteSpace: 'nowrap' }}>{dueText(i.date, agenda.data!.today)}</Text>
                   </Group>
                 ))}

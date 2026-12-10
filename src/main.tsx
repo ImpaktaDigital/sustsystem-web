@@ -12,7 +12,10 @@ import { BrowserRouter } from 'react-router-dom';
 import { ApiError } from './api/client';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthContext';
+import { initPrefs } from './a11y/preferences';
 import { BrandProvider } from './brand/BrandContext';
+
+initPrefs();
 
 const queryClient = new QueryClient({
   defaultOptions: {

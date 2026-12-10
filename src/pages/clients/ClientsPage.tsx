@@ -11,6 +11,7 @@ import { EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../compone
 import { formatDocument } from '../../lib/shared';
 import { ListPager } from '../../components/ListPager';
 import { usePaging } from '../../lib/paging';
+import { clickableRow } from '../../a11y/clickableRow';
 
 /** Lista e busca de clientes por nome, nome fantasia ou CPF/CNPJ (US13). */
 export function ClientsPage() {
@@ -68,12 +69,12 @@ export function ClientsPage() {
               </Table.Thead>
               <Table.Tbody>
                 {data.items.map((c) => (
-                  <Table.Tr key={c.id} className="clickable-row" onClick={() => navigate(`/clientes/${c.id}`)}>
+                  <Table.Tr key={c.id} {...clickableRow(() => navigate(`/clientes/${c.id}`))}>
                     <Table.Td>
                       <Group gap="xs" wrap="nowrap">
                         <Badge size="xs" variant="outline" color={c.type === 'PJ' ? 'slateBlue' : 'gray'}>{c.type}</Badge>
                         <div>
-                          <Text fz="sm" fw={600} component={Link} to={`/clientes/${c.id}`} c="dark" style={{ textDecoration: 'none' }}>{c.name}</Text>
+                          <Text fz="sm" fw={600} component={Link} to={`/clientes/${c.id}`} c="var(--mantine-color-text)" style={{ textDecoration: 'none' }}>{c.name}</Text>
                           {c.tradeName && <Text fz="xs" c="dimmed">{c.tradeName}</Text>}
                         </div>
                       </Group>
