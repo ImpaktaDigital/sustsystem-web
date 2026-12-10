@@ -147,7 +147,7 @@ export function LinePanel({ line, form, onChange, types, crs, canWrite, saving, 
       {complete && (
         <div>
           {segments.length > 1 && (
-            <Table fz="xs" withRowBorders={false} verticalSpacing={2} mb={4}>
+            <Table fz="xs" striped={false} highlightOnHover={false} withRowBorders={false} verticalSpacing={2} mb={4}>
               <Table.Thead><Table.Tr><Table.Th>Trecho</Table.Th><Table.Th ta="right">Distância</Table.Th><Table.Th ta="right">Azimute</Table.Th></Table.Tr></Table.Thead>
               <Table.Tbody>
                 {segments.map((sg) => (
