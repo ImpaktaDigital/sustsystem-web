@@ -188,6 +188,18 @@ export interface EnterpriseFeatureCollection {
   }>;
 }
 
+/** GET /enterprises/temperatures — atual (MET Norway) e média recente (NASA POWER). */
+export interface EnterpriseTemperatures {
+  generatedAt: string;
+  truncated: boolean;
+  sources: Record<'current' | 'climate', { name: string; description: string; url: string; license: string }>;
+  items: Array<{
+    id: string;
+    current: { temperature: number; time: string } | null;
+    climate: { mean: number; min: number; max: number; from: string; to: string; days: number } | null;
+  }>;
+}
+
 // ───────────── Áreas (Parte 3) ─────────────
 
 export type AreaSourceMethod = 'MANUAL_WEB' | 'VERTEX_LIST' | 'IMPORT_FILE' | 'GPS_VERTICES' | 'GPS_WALK' | 'MEASURED' | 'AR_SCAN';

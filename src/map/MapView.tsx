@@ -15,6 +15,10 @@ export interface MapPoint {
   title: string;
   subtitle?: string;
   href?: string;
+  /** Linhas extras no balão (texto simples). */
+  details?: string[];
+  /** Etiqueta no lugar do alfinete (ex.: temperatura), com cor de fundo e de texto. */
+  badge?: { text: string; bg: string; fg: string };
 }
 
 interface Props {
@@ -100,9 +104,21 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
     markers.current.forEach((mk) => mk.remove());
     markers.current = points.map((p) => {
       const popup = new maplibregl.Popup({ offset: 24, closeButton: false }).setHTML(
-        `<strong>${escapeHtml(p.title)}</strong>${p.subtitle ? `<br><span style="color:#666">${escapeHtml(p.subtitle)}</span>` : ''}`,
+        `<strong>${escapeHtml(p.title)}</strong>${p.subtitle ? `<br><span style="color:#666">${escapeHtml(p.subtitle)}</span>` : ''}` +
+          (p.details ?? []).map((d) => `<br><span style="font-size:12px">${escapeHtml(d)}</span>`).join(''),
       );
-      const mk = new maplibregl.Marker({ color: pinColor }).setLngLat([p.longitude, p.latitude]).setPopup(popup).addTo(m);
+      let badgeEl: HTMLElement | undefined;
+      if (p.badge) {
+        badgeEl = document.createElement('div');
+        badgeEl.className = 'map-badge';
+        badgeEl.textContent = p.badge.text;
+        badgeEl.style.setProperty('--badge-bg', p.badge.bg);
+        badgeEl.style.setProperty('--badge-fg', p.badge.fg);
+      }
+      const mk = new maplibregl.Marker(badgeEl ? { element: badgeEl, anchor: 'bottom' } : { color: pinColor })
+        .setLngLat([p.longitude, p.latitude])
+        .setPopup(popup)
+        .addTo(m);
       const el = mk.getElement();
       el.style.cursor = 'pointer';
       el.setAttribute('aria-label', p.title);
