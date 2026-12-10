@@ -11,6 +11,7 @@ import { EmptyState, LoadingBlock, PageHeader } from '../../components/common';
 import { notifyError } from '../../components/notify';
 import { dueText, TASK_PRIORITY_LABELS } from '../../lib/shared';
 import { TaskModal } from './TaskModal';
+import { canEditTask } from './taskRules';
 
 const SITUATIONS: Array<{ value: TaskSituation; label: string; count?: 'open' | 'overdue' | 'today' | 'week' }> = [
   { value: 'open', label: 'Em aberto', count: 'open' },
@@ -26,13 +27,14 @@ const todayIso = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(
 
 /** Tarefas da equipe (US87–US90). A tarefa aberta fica na URL (?tarefa=), para links de notificações. */
 export function TasksPage() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const situation = (SITUATIONS.find((s) => s.value === params.get('situacao'))?.value ?? 'open') as TaskSituation;
   const openId = params.get('tarefa');
   const manager = can('tasks.manage');
-  const [onlyMine, setOnlyMine] = useState(!manager);
+  const seesAll = can('tasks.read_all');
+  const onlyMine = params.get('minhas') === '1';
   const [search, setSearch] = useState('');
   const [debounced] = useDebouncedValue(search.trim(), 300);
   const [page, setPage] = useState(1);
@@ -63,7 +65,9 @@ export function TasksPage() {
     <>
       <PageHeader
         title="Tarefas"
-        description={manager ? 'Tarefas de toda a equipe, com prazo, prioridade, responsável e vínculo com empreendimentos e processos.' : 'Suas tarefas e as que você criou para a equipe.'}
+        description={seesAll
+          ? 'Todas as tarefas da equipe, com prazo, prioridade, responsável e vínculo com empreendimentos e processos.'
+          : 'Tarefas em aberto da equipe (inclusive as de processos) e, entre as concluídas, as suas e as que você criou.'}
         actions={<Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Nova tarefa</Button>}
       />
       <Card withBorder padding="md">
@@ -81,7 +85,7 @@ export function TasksPage() {
         </Tabs>
         <Group justify="space-between" mb="sm" wrap="wrap">
           <TextInput placeholder="Buscar tarefa" leftSection={<IconSearch size={16} />} value={search} onChange={(e) => { setSearch(e.currentTarget.value); setPage(1); }} w={300} />
-          {manager && <Switch label={`Somente atribuídas a mim${counts ? ` (${counts.mine} em aberto)` : ''}`} checked={onlyMine} onChange={(e) => { setOnlyMine(e.currentTarget.checked); setPage(1); }} />}
+          <Switch label={`Somente atribuídas a mim${counts ? ` (${counts.mine} em aberto)` : ''}`} checked={onlyMine} onChange={(e) => { setPage(1); set({ minhas: e.currentTarget.checked ? '1' : null }); }} />
         </Group>
         {list.isLoading ? <LoadingBlock /> : !list.data?.items.length ? (
           <EmptyState>{situation === 'open' && !debounced ? 'Nenhuma tarefa em aberto. Use “Nova tarefa” para registrar o que precisa ser feito.' : 'Nenhuma tarefa com estes filtros.'}</EmptyState>
@@ -90,13 +94,15 @@ export function TasksPage() {
             {list.data.items.map((t) => {
               const finished = t.status === 'DONE' || t.status === 'CANCELLED';
               const late = !finished && t.dueDate && t.dueDate.slice(0, 10) < today;
+              const editable = canEditTask(t, me?.user.id, manager);
               return (
                 <Group key={t.id} wrap="nowrap" gap="sm" className="task-row" data-finished={finished || undefined}>
                   <Checkbox
                     aria-label={t.status === 'DONE' ? `Reabrir ${t.title}` : `Concluir ${t.title}`}
                     // Marca na hora; a linha sai da lista quando a consulta é atualizada
                     checked={toggle.isPending && toggle.variables?.id === t.id ? t.status !== 'DONE' : t.status === 'DONE'}
-                    disabled={t.status === 'CANCELLED' || toggle.isPending}
+                    disabled={!editable || t.status === 'CANCELLED' || toggle.isPending}
+                    title={editable ? undefined : 'Somente quem criou, o responsável ou a gestão pode concluir'}
                     onChange={() => toggle.mutate(t)}
                   />
                   <UnstyledButton onClick={() => set({ tarefa: t.id })} style={{ flex: 1, minWidth: 0 }}>

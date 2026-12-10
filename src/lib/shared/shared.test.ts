@@ -59,10 +59,12 @@ describe('prazos e notificações', () => {
     expect(dueText('2026-11-21', '2026-12-01')).toBe('venceu há 10 dias');
   });
 
-  it('todo perfil da equipe cria tarefas; só gestão vê as de todos', () => {
+  it('todo perfil da equipe cria tarefas; gestão conduz as de todos; só o administrador vê todas', () => {
     for (const role of ['ADMIN', 'MANAGER', 'ENGINEER', 'FIELD_TECH'] as const) expect(permissionsFor(role)).toContain('tasks.write');
     expect(permissionsFor('MANAGER')).toContain('tasks.manage');
     expect(permissionsFor('ENGINEER')).not.toContain('tasks.manage');
+    expect(permissionsFor('ADMIN')).toContain('tasks.read_all');
+    for (const role of ['MANAGER', 'ENGINEER', 'FIELD_TECH', 'CLIENT'] as const) expect(permissionsFor(role)).not.toContain('tasks.read_all');
   });
 });
 
