@@ -28,6 +28,7 @@ export function specFromRecord(p: PlantRecord, logo: PlantSpec['logo']): PlantSp
     areas: p.snapshot.areas,
     elements: p.snapshot.elements,
     lines: p.snapshot.lines ?? [],
+    relief: p.kind === 'RELIEF' ? p.layout.relief ?? { interval: null, hypsometric: true } : undefined,
     draft: false,
   };
 }
@@ -35,7 +36,7 @@ export function specFromRecord(p: PlantRecord, logo: PlantSpec['logo']): PlantSp
 const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
 
 export function plantFileName(spec: Pick<PlantSpec, 'kind' | 'revision' | 'enterprise' | 'draft'>) {
-  const kind = spec.kind === 'LOCATION' ? 'planta-localizacao' : 'planta-delimitacao';
+  const kind = { LOCATION: 'planta-localizacao', DELIMITATION: 'planta-delimitacao', RELIEF: 'planta-relevo' }[spec.kind];
   return `${slug(spec.enterprise.name)}-${kind}-${spec.draft ? 'previa' : `R${String(spec.revision).padStart(2, '0')}`}.pdf`;
 }
 

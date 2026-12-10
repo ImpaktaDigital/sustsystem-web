@@ -1,5 +1,5 @@
 import { clip, degrees, endPath, PDFDocument, PDFFont, PDFImage, PDFPage, popGraphicsState, pushGraphicsState, rectangle, rgb, StandardFonts, type RGB } from 'pdf-lib';
-import type { LineStyle, PlantKind, PlantSnapshotArea, PlantSnapshotElement, PlantSnapshotLine, SideLabels } from '../api/types';
+import type { LineStyle, PlantKind, ReliefOptions, PlantSnapshotArea, PlantSnapshotElement, PlantSnapshotLine, SideLabels } from '../api/types';
 import { dashPattern } from '../lib/lineStyles';
 import { formatHa, segment, type LngLat } from '../lib/geodesy';
 import { fromUtm, toDms, toUtm } from '../lib/crs';
@@ -8,6 +8,7 @@ import { formatAzimuth } from '../pages/editor/VertexTable';
 import { frameOf, niceInterval, paperProjection, type Frame, type SheetSize } from './layout';
 import { loadPlantLogo } from './logo';
 import { renderBasemap } from './renderMap';
+import { autoInterval, contours, fetchElevationGrid, HYPSO_RAMP, RELIEF_SOURCE, reliefOfAreas, simplify, type AreaRelief, type Contour } from './relief';
 
 /** Tudo o que é necessário para montar a planta (vem do gerador ou de uma revisão emitida). */
 export interface PlantSpec {
@@ -38,17 +39,19 @@ export interface PlantSpec {
   elements: PlantSnapshotElement[];
   /** Linhas (divisas, cercas, redes, transectos...). */
   lines: PlantSnapshotLine[];
+  /** Planta de relevo: curvas de nível e cores por altitude. */
+  relief?: ReliefOptions;
   /** Prévia (não emitida): marca d'água e "PRÉVIA" no campo de revisão. */
   draft: boolean;
 }
 
-const PT = 72 / 25.4; // pontos por mm
-const BLACK = rgb(0.1, 0.1, 0.1);
-const GRAY = rgb(0.42, 0.42, 0.42);
-const LINE = rgb(0.55, 0.55, 0.55);
+export const PT = 72 / 25.4; // pontos por mm
+export const BLACK = rgb(0.1, 0.1, 0.1);
+export const GRAY = rgb(0.42, 0.42, 0.42);
+export const LINE = rgb(0.55, 0.55, 0.55);
 const WHITE = rgb(1, 1, 1);
 
-const hex = (color: string): RGB => {
+export const hex = (color: string): RGB => {
   const h = color.replace('#', '');
   return rgb(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255);
 };
@@ -58,7 +61,7 @@ const WIN_ANSI_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—�
 const safe = (s: string) =>
   [...s].map((c) => (c.charCodeAt(0) <= 0xff || WIN_ANSI_EXTRA.includes(c) ? c : c.normalize('NFD').replace(/[^\x00-\xff]/g, '') || '?')).join('');
 
-const nf = (n: number, d = 2) => n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+export const nf = (n: number, d = 2) => n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const formatDate = (iso: string) => iso.split('-').reverse().join('/');
 const revLabel = (r: number) => `R${String(r).padStart(2, '0')}`;
 const openRing = (coords: number[][]) => {
@@ -68,7 +71,7 @@ const openRing = (coords: number[][]) => {
 };
 
 /** Desenho em mm com origem no canto superior esquerdo da folha. */
-class Canvas {
+export class Canvas {
   constructor(readonly page: PDFPage, readonly frame: Frame, readonly font: PDFFont, readonly bold: PDFFont) {}
   private y = (mm: number) => (this.frame.height - mm) * PT;
 
@@ -197,7 +200,7 @@ class Canvas {
 
 // ───────────── Quadros (tabelas) ─────────────
 
-interface Table {
+export interface Table {
   title: string;
   columns: Array<{ label: string; width: number; align?: 'left' | 'right' | 'center' }>;
   rows: string[][];
@@ -207,9 +210,9 @@ const ROW_H = 3.6; // mm
 const HEADER_H = 4.2;
 const TITLE_H = 5;
 
-const tableHeight = (t: Table, rows = t.rows.length) => TITLE_H + HEADER_H + rows * ROW_H + 1;
+export const tableHeight = (t: Table, rows = t.rows.length) => TITLE_H + HEADER_H + rows * ROW_H + 1;
 
-function drawTable(c: Canvas, t: Table, x: number, y: number, width: number, rows = t.rows, fs = 6) {
+export function drawTable(c: Canvas, t: Table, x: number, y: number, width: number, rows = t.rows, fs = 6) {
   const total = t.columns.reduce((s, col) => s + col.width, 0);
   const k = width / total;
   c.text(t.title, x, y + 0.6, fs + 1, { bold: true, maxWidth: width });
@@ -247,9 +250,27 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
   const fsBase = spec.sheetSize === 'A4' ? 6 : spec.sheetSize === 'A3' ? 6.5 : spec.sheetSize === 'A2' ? 7.5 : 8.5;
   const dpi = spec.sheetSize === 'A0' || spec.sheetSize === 'A1' ? 120 : 150;
 
+  // Relevo: altitudes da moldura → curvas de nível (vetores) e faixa de cores da legenda
+  let relief: ReliefInfo | null = null;
+  if (spec.kind === 'RELIEF') {
+    onProgress?.('Carregando as altitudes do terreno…');
+    const corners = [[frame.map.x, frame.map.y], [frame.map.x + frame.map.w, frame.map.y + frame.map.h]].map((p) => proj.unproject(p as [number, number]));
+    const grid = await fetchElevationGrid([corners[0][0], corners[1][1], corners[1][0], corners[0][1]]);
+    const interval = spec.relief?.interval ?? autoInterval(grid.min, grid.max);
+    onProgress?.('Traçando as curvas de nível…');
+    relief = { min: grid.min, max: grid.max, interval, hypsometric: spec.relief?.hypsometric ?? true, contours: contours(grid, interval) };
+  }
+  // Quadro de relevo: altitudes e declividade de cada área (mesmo cálculo do relatório técnico)
+  let areaReliefs: AreaRelief[] = [];
+  if (spec.kind === 'RELIEF' && spec.areas.length) {
+    onProgress?.('Calculando altitudes e declividade das áreas…');
+    areaReliefs = await reliefOfAreas(spec.areas);
+  }
+
   onProgress?.('Carregando a imagem de fundo…');
   const background = await renderBasemap({
     center: spec.center, zoom: proj.zoomForDpi(dpi), widthMm: frame.map.w, heightMm: frame.map.h, dpi, basemap: spec.basemap,
+    relief: relief ? { min: relief.min, max: relief.max, hypsometric: relief.hypsometric } : undefined,
   });
   const basemapJpeg = background.jpeg;
   // Satélite sem foto no recorte → saiu em mapa: crédito e cor dos rótulos seguem o fundo usado
@@ -286,6 +307,11 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
     columns: [{ label: 'Área', width: 46 }, { label: 'Superfície (m²)', width: 26, align: 'right' }, { label: 'ha', width: 16, align: 'right' }, { label: 'Perímetro (m)', width: 22, align: 'right' }],
     rows: areas.map((a) => [`${a.name}${spec.versionSource === 'validated' || a.validated ? '' : ' *'}`, nf(a.areaM2), nf(a.areaM2 / 10_000, 4), nf(a.perimeterM)]),
   };
+  const reliefTable: Table = {
+    title: 'QUADRO DE RELEVO',
+    columns: [{ label: 'Área', width: 30 }, { label: 'Altitude (m)', width: 22, align: 'right' }, { label: 'Média (m)', width: 15, align: 'right' }, { label: 'Decliv. média', width: 17, align: 'right' }, { label: 'Relevo predominante', width: 28 }],
+    rows: areaReliefs.map((r) => [r.name, `${nf(r.minAlt, 0)} a ${nf(r.maxAlt, 0)}`, nf(r.meanAlt, 0), `${nf(r.slopeMeanPct, 1)}%`, r.predominant]),
+  };
   const vertexTables: Table[] = tableAreas.map((a, i) => {
     const ring = openRing(a.geometry.coordinates[0]);
     return {
@@ -303,13 +329,16 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
   // Distribui os quadros de vértices: o que couber na coluna lateral da folha 1, o resto em folhas adicionais
   const carimboH = CARIMBO_H[spec.sheetSize];
   const sideTop = frame.side.y + 3;
-  const legendH = legendHeight(spec, areas);
-  const notesLines = notes(spec, areas);
-  const notesH = 5 + notesLines.length * 3.2 + 2;
+  const legendH = legendHeight(spec, areas) + (relief ? reliefLegendHeight(relief) : 0);
+  const notesLines = notes(spec, areas, relief);
+  // Altura das notas pelas linhas já quebradas na largura da coluna (notas longas ocupam mais de uma linha)
+  const measure = new Canvas(null as unknown as PDFPage, frame, font, bold);
+  const notesH = 5 + notesLines.reduce((n, l) => n + measure.wrap(l, fsBase - 1, frame.side.w - 4).length, 0) * 3.2 + 2;
   const insetH = spec.kind === 'LOCATION' ? insetSize.h + 8 : 0;
   const coordsH = spec.kind === 'LOCATION' && spec.enterprise.latitude != null ? 22 : 0;
   const areasTableH = areas.length ? tableHeight(areasTable) + 2 : 0;
-  let available = frame.side.h - 3 - legendH - areasTableH - notesH - insetH - coordsH - carimboH - 4;
+  const reliefTableH = areaReliefs.length ? tableHeight(reliefTable) + 2 : 0;
+  let available = frame.side.h - 3 - legendH - areasTableH - reliefTableH - notesH - insetH - coordsH - carimboH - 4;
   const sideTables: Array<{ table: Table; rows: string[][] }> = [];
   const overflow: Array<{ table: Table; rows: string[][] }> = [];
   for (const t of vertexTables) {
@@ -357,6 +386,7 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
 
   c.clipTo(m.x, m.y, m.w, m.h, () => {
     drawGrid(c, spec, proj, m, fsBase);
+    if (relief) drawContours(c, relief.contours, proj, fsBase);
     // Áreas: preenchimento e contorno na cor do tipo
     for (const a of areas) {
       const d = a.geometry.coordinates.map((ring) => `M ${ring.map((p) => proj.project(p as LngLat).map((v) => v.toFixed(3)).join(' ')).join(' L ')} Z`).join(' ');
@@ -371,7 +401,7 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
       const ys = pts.map((p) => p[1]);
       const w = Math.max(...xs) - Math.min(...xs);
       const h = Math.max(...ys) - Math.min(...ys);
-      if (w > 18 && h > 8 && spec.kind === 'DELIMITATION') {
+      if (w > 18 && h > 8 && spec.kind !== 'LOCATION') {
         const cx = xs.reduce((s, v) => s + v, 0) / xs.length;
         const cy = ys.reduce((s, v) => s + v, 0) / ys.length;
         c.label(a.name, cx, cy - 2, fsBase, { bold: true, align: 'center' });
@@ -454,7 +484,9 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
   const sx = frame.side.x + 2;
   const sw = frame.side.w - 4;
   y = drawLegend(c, spec, areas, sx, y, sw, fsBase) + 2;
+  if (relief) y = drawReliefLegend(c, relief, sx, y, sw, fsBase) + 2;
   if (areas.length) y += drawTable(c, areasTable, sx, y, sw, areasTable.rows, fsBase - 0.5) + 2;
+  if (areaReliefs.length) y += drawTable(c, reliefTable, sx, y, sw, reliefTable.rows, fsBase - 0.5) + 2;
   for (const { table, rows } of sideTables) y += drawTable(c, table, sx, y, sw, rows, fsBase - 0.5) + 2;
   if (overflow.length) {
     c.text(`Quadro(s) de vértices na(s) folha(s) 2${totalSheets > 2 ? ` a ${totalSheets}` : ''}.`, sx, y, fsBase - 0.5, { color: GRAY });
@@ -595,12 +627,15 @@ function drawPointCoords(c: Canvas, spec: PlantSpec, point: LngLat, x: number, y
   return y + 5.5 + lines.length * 3.6;
 }
 
-function notes(spec: PlantSpec, areas: PlantSnapshotArea[]) {
+function notes(spec: PlantSpec, areas: PlantSnapshotArea[], relief: ReliefInfo | null = null) {
   const list = [
     `Sistema de referência: SIRGAS 2000 / UTM zona ${spec.zone}${spec.hemisphere} (EPSG:${spec.epsg}). Coordenadas planas UTM.`,
     `Áreas, perímetros, lados${spec.lines.length ? ', comprimentos de linhas' : ''} e azimutes calculados no elipsoide (geodésicos).`,
     ...(spec.sideLabels !== 'none' ? ['Cotas em metros: comprimento de cada lado.'] : []),
-    `Imagem de fundo: ${spec.basemap === 'satellite' ? 'Esri World Imagery (data de captura variável)' : '© colaboradores do OpenStreetMap'}.`,
+    relief
+      ? `Curvas de nível com equidistância de ${nf(relief.interval, 0)} m (mestras a cada ${nf(relief.interval * 5, 0)} m), altitudes ortométricas aproximadas (geoide EGM96). ${RELIEF_SOURCE}. Referência viária: © colaboradores do OpenStreetMap.`
+      : `Imagem de fundo: ${spec.basemap === 'satellite' ? 'Esri World Imagery (data de captura variável)' : '© colaboradores do OpenStreetMap'}.`,
+    ...(relief ? ['Declividade pelo método de Horn e classes de relevo da EMBRAPA. Detalhamento no relatório técnico de caracterização do relevo.'] : []),
   ];
   if (areas.some((a) => !a.validated)) list.push('* Área em versão ainda não validada tecnicamente.');
   else if (areas.length) list.push('Áreas na última versão validada tecnicamente.');
@@ -704,4 +739,79 @@ function drawGrid(c: Canvas, spec: PlantSpec, proj: ReturnType<typeof paperProje
     const left = pts.reduce((a, b) => (Math.abs(b[0] - m.x) < Math.abs(a[0] - m.x) ? b : a));
     if (left[1] > m.y + 10 && left[1] < m.y + m.h - 18) c.label(`N ${fmt(n)}`, m.x + 0.8, left[1] - 1, fs - 1.5);
   }
+}
+
+// ───────────── Relevo ─────────────
+
+interface ReliefInfo { min: number; max: number; interval: number; hypsometric: boolean; contours: Contour[] }
+
+const CONTOUR = rgb(0.52, 0.33, 0.16);
+
+/** Curvas de nível em vetor: normais finas, mestras mais grossas com a cota ao longo da curva. */
+export function drawContours(c: Canvas, list: Contour[], proj: ReturnType<typeof paperProjection>, fs: number) {
+  for (const ct of list) {
+    for (const line of ct.lines) {
+      const pts = simplify(line.map((p) => proj.project(p)), 0.3);
+      if (pts.length < 2) continue;
+      c.path(`M ${pts.map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' L ')}`, { stroke: CONTOUR, width: ct.index ? 0.3 : 0.12, strokeOpacity: ct.index ? 0.95 : 0.75 });
+    }
+  }
+  // Cotas das mestras: no meio de cada trecho longo, sem sobrepor outra cota
+  const placed: Array<[number, number]> = [];
+  for (const ct of list.filter((x) => x.index)) {
+    for (const line of ct.lines) {
+      const pts = line.map((p) => proj.project(p));
+      let len = 0;
+      for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (len < 35) continue;
+      let acc = 0;
+      for (let i = 1; i < pts.length; i++) {
+        acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        if (acc < len / 2) continue;
+        const [x, y] = pts[i];
+        if (placed.some(([px, py]) => Math.hypot(px - x, py - y) < 25)) break;
+        const j = Math.min(pts.length - 1, i + 2);
+        const k = Math.max(0, i - 2);
+        const angle = (Math.atan2(pts[j][1] - pts[k][1], pts[j][0] - pts[k][0]) * 180) / Math.PI;
+        c.alignedLabel(`${nf(ct.level, 0)}`, x, y, angle, fs - 1.5, { color: CONTOUR, bold: true });
+        placed.push([x, y]);
+        break;
+      }
+    }
+  }
+}
+
+function reliefLegendHeight(r: ReliefInfo) {
+  return 6 + 2 * 4.2 + (r.hypsometric ? 11 : 0);
+}
+
+function drawReliefLegend(c: Canvas, r: ReliefInfo, x: number, y: number, w: number, fs: number) {
+  c.text('RELEVO', x, y, fs + 1, { bold: true });
+  let cy = y + 6;
+  c.path(`M ${x} ${cy + 1.3} L ${x + 6} ${cy + 1.3}`, { stroke: CONTOUR, width: 0.3 });
+  c.text(`Curva mestra (a cada ${nf(r.interval * 5, 0)} m), com cota`, x + 8, cy + 0.3, fs, { maxWidth: w - 8 });
+  cy += 4.2;
+  c.path(`M ${x} ${cy + 1.3} L ${x + 6} ${cy + 1.3}`, { stroke: CONTOUR, width: 0.12 });
+  c.text(`Curva de nível (equidistância ${nf(r.interval, 0)} m)`, x + 8, cy + 0.3, fs, { maxWidth: w - 8 });
+  cy += 4.2;
+  if (r.hypsometric) {
+    const barW = Math.min(w - 2, 60);
+    const steps = 40;
+    for (let i = 0; i < steps; i++) c.rect(x + (barW * i) / steps, cy, barW / steps + 0.05, 3.2, { fill: rampColor(i / (steps - 1)), opacity: 0.85 });
+    c.rect(x, cy, barW, 3.2, { stroke: GRAY, width: 0.15 });
+    c.text(`${nf(r.min, 0)} m`, x, cy + 4.4, fs - 0.5);
+    c.text(`${nf(r.max, 0)} m`, x + barW, cy + 4.4, fs - 0.5, { align: 'right' });
+    c.text('Altitude', x + barW / 2, cy + 4.4, fs - 0.5, { align: 'center', color: GRAY });
+    cy += 11;
+  }
+  return cy;
+}
+
+export function rampColor(t: number): RGB {
+  const i = Math.max(0, HYPSO_RAMP.findIndex(([s]) => s >= t) - 1);
+  const [s0, c0] = HYPSO_RAMP[i];
+  const [s1, c1] = HYPSO_RAMP[Math.min(i + 1, HYPSO_RAMP.length - 1)];
+  const k = s1 === s0 ? 0 : (t - s0) / (s1 - s0);
+  const a = hex(c0), b = hex(c1);
+  return rgb(a.red + (b.red - a.red) * k, a.green + (b.green - a.green) * k, a.blue + (b.blue - a.blue) * k);
 }
