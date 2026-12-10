@@ -376,3 +376,16 @@ html[data-high-contrast] .mantine-Card-root, html[data-high-contrast] .mantine-P
 
 /* VLibras: escondido quando o usuário desliga o tradutor */
 html[data-vlibras='off'] #vlibras-access-wrapper, html[data-vlibras='off'] #vlibras-app-root { display: none !important; }
+
+/* Listas zebradas (tabelas e listas de agenda/tarefas/parcelas): linhas pares com fundo suave; o realce do mouse fica mais forte */
+:root {
+  --stripe-bg: color-mix(in srgb, var(--mantine-color-gray-1) 70%, transparent);
+  --stripe-hover: var(--mantine-color-gray-2);
+}
+[data-mantine-color-scheme='dark'] {
+  --stripe-bg: color-mix(in srgb, var(--mantine-color-dark-4) 45%, transparent);
+  --stripe-hover: var(--mantine-color-dark-4);
+}
+.mantine-Table-table { --table-striped-color: var(--stripe-bg); --table-highlight-on-hover-color: var(--stripe-hover); }
+.agenda-row:nth-child(even), .task-row:nth-child(even), .installment-row:nth-child(even) { background: var(--stripe-bg); }
+.agenda-row:hover, .task-row:hover, .installment-row:hover { background: var(--stripe-hover) !important; }

@@ -35,6 +35,8 @@ export function buildTheme(primary: string | null, secondary: string | null) {
     components: {
       TextInput: { defaultProps: { radius: 'md' } },
       Button: { defaultProps: { radius: 'md' } },
+      // Listas zebradas em todo o sistema (linhas alternadas facilitam acompanhar a leitura)
+      Table: { defaultProps: { striped: true, highlightOnHover: true } },
     },
   });
 
