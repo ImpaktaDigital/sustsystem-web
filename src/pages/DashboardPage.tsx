@@ -1,20 +1,22 @@
-import { Anchor, Card, Group, SimpleGrid, Skeleton, Stack, Text, ThemeIcon, Title } from '@mantine/core';
+import { Anchor, Card, Group, Loader, SimpleGrid, Skeleton, Stack, Switch, Text, ThemeIcon, Title } from '@mantine/core';
+import { useDebouncedValue } from '@mantine/hooks';
 import {
   IconAlertTriangle, IconBuildingCommunity, IconChecklist, IconBuildingFactory2, IconCalendarDue, IconCertificate, IconFileCheck, IconHourglass, IconMapPin,
-  IconRefresh, IconTemperature, IconUsers,
+  IconRefresh, IconUsers,
 } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useMemo } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import type { Agenda, DocumentSummary, EnterpriseFeatureCollection, EnterpriseTemperatures, LicensingSummary, Paginated, TaskCounts } from '../api/types';
+import type { Agenda, DocumentSummary, EnterpriseFeatureCollection, EnterpriseTemperatures, LicensingSummary, Paginated, TaskCounts, TemperatureGrid } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { useBrand } from '../brand/BrandContext';
 import { Logo } from '../components/Logo';
-import { TemperatureLegend, TemperatureTable } from '../components/TemperaturePanel';
 import { dueText } from '../lib/shared';
-import { formatTemperature, temperatureBand } from '../lib/temperature';
-import { MapView } from '../map/MapView';
+import { formatTemperature } from '../lib/temperature';
+import { type MapBounds, MapView } from '../map/MapView';
+import { TemperatureLegend } from '../map/TemperatureLegend';
+import { renderTemperatureField } from '../map/temperatureField';
 
 function StatCard({ label, value, icon, to, loading, color = 'brand' }: { color?: 'brand' | 'accent'; label: string; value?: number; icon: ReactNode; to: string; loading: boolean }) {
   return (
@@ -52,37 +54,42 @@ export function DashboardPage() {
   });
 
   const hasPoints = !!geo.data?.features.length;
-  // Temperatura atual (MET Norway) + média recente (NASA POWER); a API guarda em cache, aqui só renova a cada 15 min
-  const temps = useQuery({
-    queryKey: ['enterprises', 'temperatures'],
-    queryFn: () => api.get<EnterpriseTemperatures>('/enterprises/temperatures'),
-    enabled: can('enterprises.read') && hasPoints,
+  // Camada meteorológica: temperatura atual (MET Norway) na área visível; a API guarda em cache, aqui renova a cada 15 min
+  const [showTemp, setShowTemp] = useState(() => localStorage.getItem('dashboard.temperatura') !== 'off');
+  const [view, setView] = useState<MapBounds | null>(null);
+  const [bounds] = useDebouncedValue(view, 400);
+  const tempOn = can('enterprises.read') && showTemp;
+  const grid = useQuery({
+    queryKey: ['climate', 'grid', bounds && [bounds.west, bounds.south, bounds.east, bounds.north].map((v) => v.toFixed(2))],
+    queryFn: () => api.get<TemperatureGrid>('/climate/temperature-grid', { ...bounds! }),
+    enabled: tempOn && !!bounds,
+    placeholderData: keepPreviousData,
     refetchInterval: 15 * 60_000,
     staleTime: 10 * 60_000,
   });
+  const temps = useQuery({
+    queryKey: ['enterprises', 'temperatures'],
+    queryFn: () => api.get<EnterpriseTemperatures>('/enterprises/temperatures'),
+    enabled: tempOn && hasPoints,
+    refetchInterval: 15 * 60_000,
+    staleTime: 10 * 60_000,
+  });
+  const overlay = useMemo(() => (tempOn && grid.data ? renderTemperatureField(grid.data) : null), [tempOn, grid.data]);
 
   const points = useMemo(() => {
-    const byId = new Map((temps.data?.items ?? []).map((i) => [i.id, i]));
+    const byId = new Map((tempOn ? temps.data?.items ?? [] : []).map((i) => [i.id, i]));
     return (geo.data?.features ?? []).map((f) => {
-      const t = byId.get(f.properties.id);
-      const now = t?.current?.temperature;
-      const band = now != null ? temperatureBand(now) : undefined;
-      const details = [
-        ...(t?.current ? [`Agora: ${formatTemperature(t.current.temperature, true)}`] : []),
-        ...(t?.climate ? [`Média NASA (${t.climate.days} dias): ${formatTemperature(t.climate.mean, true)}`] : []),
-      ];
+      const now = byId.get(f.properties.id)?.current;
       return {
         id: f.properties.id,
         longitude: f.geometry.coordinates[0],
         latitude: f.geometry.coordinates[1],
         title: f.properties.name,
         subtitle: f.properties.clientName,
-        details,
-        badge: band && now != null ? { text: formatTemperature(now), bg: band.bg, fg: band.fg } : undefined,
+        details: now ? [`Temperatura agora: ${formatTemperature(now.temperature, true)}`] : undefined,
       };
     });
-  }, [geo.data, temps.data]);
-  const names = useMemo(() => new Map(points.map((p) => [p.id, p.title])), [points]);
+  }, [geo.data, temps.data, tempOn]);
 
   return (
     <>
@@ -177,23 +184,22 @@ export function DashboardPage() {
             <IconMapPin size={18} />
             <Title order={4}>Mapa de empreendimentos</Title>
             <Text fz="sm" c="dimmed">({points.length} com localização)</Text>
+            <Group gap="xs" ml="auto">
+              {tempOn && grid.isFetching && <Loader size={14} />}
+              <Switch
+                size="sm"
+                label="Temperatura"
+                checked={showTemp}
+                onChange={(e) => {
+                  setShowTemp(e.currentTarget.checked);
+                  localStorage.setItem('dashboard.temperatura', e.currentTarget.checked ? 'on' : 'off');
+                }}
+              />
+            </Group>
           </Group>
-          <MapView height={440} points={points} onPointClick={(p) => navigate(`/empreendimentos/${p.id}`)} />
-          {temps.data && <TemperatureLegend />}
-        </Card>
-      )}
-
-      {can('enterprises.read') && hasPoints && (
-        <Card withBorder padding="lg" mt="lg">
-          <Group gap="xs" mb="sm">
-            <IconTemperature size={18} />
-            <Title order={4}>Temperatura nos empreendimentos</Title>
-          </Group>
-          {temps.isLoading ? <Skeleton h={160} /> : temps.data ? (
-            <TemperatureTable data={temps.data} names={names} />
-          ) : (
-            <Text c="dimmed" fz="sm">Não foi possível consultar a temperatura agora. Tentaremos de novo em alguns minutos.</Text>
-          )}
+          <MapView height={440} points={points} overlay={overlay} onViewChange={setView} onPointClick={(p) => navigate(`/empreendimentos/${p.id}`)} />
+          {overlay && grid.data && <TemperatureLegend source={grid.data.source} generatedAt={grid.data.generatedAt} />}
+          {tempOn && grid.isError && <Text fz="xs" c="dimmed" mt="xs">Não foi possível consultar a temperatura agora; nova tentativa em alguns minutos.</Text>}
         </Card>
       )}
     </>
