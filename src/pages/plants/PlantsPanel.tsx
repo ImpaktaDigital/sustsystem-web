@@ -1,5 +1,5 @@
 import { Badge, Button, Card, Group, Menu, Table, Text } from '@mantine/core';
-import { IconDownload, IconFileTypePdf, IconPlus } from '@tabler/icons-react';
+import { IconDownload, IconFileText, IconFileTypePdf, IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -12,6 +12,7 @@ import { formatDateTime } from '../../lib/masks';
 import { buildPlantPdf } from '../../plants/buildPlantPdf';
 import { archivePlantPdf, downloadFromUrl } from '../../plants/archive';
 import { plantFileName, savePdf, specFromRecord } from '../../plants/spec';
+import { buildReliefReport, reliefReportFileName } from '../../plants/buildReliefReport';
 import { Paged } from '../../components/ListPager';
 
 const rev = (r: number) => `R${String(r).padStart(2, '0')}`;
@@ -54,6 +55,19 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
     setBusy(null);
   };
 
+  /** Relatório técnico de relevo: gerado do registro da revisão (mesmas áreas e opções da planta emitida). */
+  const downloadReport = async (p: PlantSummary) => {
+    setBusy(`report:${p.id}`);
+    try {
+      const spec = specFromRecord(await api.get<PlantRecord>(`/plants/${p.id}`), null);
+      savePdf(await buildReliefReport(spec), reliefReportFileName(spec));
+      notifySuccess(`Relatório de relevo ${rev(p.revision)} gerado`);
+    } catch (e) {
+      notifyError(e, (e as Error).message);
+    }
+    setBusy(null);
+  };
+
   return (
     <Card withBorder padding={0}>
       <Group justify="space-between" p="md">
@@ -67,6 +81,7 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
             <Menu.Dropdown>
               <Menu.Item component={Link} to={`/empreendimentos/${enterpriseId}/plantas/nova?tipo=delimitacao`}>Planta de delimitação</Menu.Item>
               <Menu.Item component={Link} to={`/empreendimentos/${enterpriseId}/plantas/nova?tipo=localizacao`}>Planta de localização</Menu.Item>
+              <Menu.Item component={Link} to={`/empreendimentos/${enterpriseId}/plantas/nova?tipo=relevo`}>Planta de relevo</Menu.Item>
             </Menu.Dropdown>
           </Menu>
         )}
@@ -76,7 +91,7 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
         <Table.ScrollContainer minWidth={760}>
           <Table verticalSpacing="sm">
             <Table.Thead>
-              <Table.Tr><Table.Th>Planta</Table.Th><Table.Th>Revisão</Table.Th><Table.Th>Data</Table.Th><Table.Th>Responsável técnico</Table.Th><Table.Th>Folha / escala</Table.Th><Table.Th>Emitida</Table.Th><Table.Th w={150} /></Table.Tr>
+              <Table.Tr><Table.Th>Planta</Table.Th><Table.Th>Revisão</Table.Th><Table.Th>Data</Table.Th><Table.Th>Responsável técnico</Table.Th><Table.Th>Folha / escala</Table.Th><Table.Th>Emitida</Table.Th><Table.Th w={170} /></Table.Tr>
             </Table.Thead>
             <Table.Tbody>
               {rows.map((p) => (
@@ -95,6 +110,9 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
                   <Table.Td><Text fz="xs">{formatDateTime(p.createdAt)}</Text><Text fz="xs" c="dimmed">{p.issuedBy?.name}</Text></Table.Td>
                   <Table.Td>
                     <Button size="xs" variant="light" leftSection={<IconDownload size={14} />} loading={busy === p.id} onClick={() => downloadPdf(p)}>Baixar PDF</Button>
+                    {p.kind === 'RELIEF' && (
+                      <Button size="xs" variant="subtle" mt={4} leftSection={<IconFileText size={14} />} loading={busy === `report:${p.id}`} onClick={() => downloadReport(p)}>Relatório de relevo</Button>
+                    )}
                     <Text fz={10} c="dimmed" mt={2} title={p.fileUploadedAt ? `Arquivado em ${formatDateTime(p.fileUploadedAt)}` : 'Revisão sem PDF arquivado: o arquivo é gerado novamente a partir do registro'}>
                       {p.fileUploadedAt ? `Arquivado · ${((p.fileSize ?? 0) / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB` : 'PDF não arquivado'}
                     </Text>
