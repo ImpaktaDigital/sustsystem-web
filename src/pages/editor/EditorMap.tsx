@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Area, LineStyle, PolygonGeometry } from '../../api/types';
 import { centroid, edgesOf, formatHa, formatM2, formatMeters, polygonMetrics, segment, type LngLat } from '../../lib/geodesy';
 import { BASEMAPS, BRAZIL_CENTER, buildStyle } from '../../map/basemaps';
+import { useSatelliteFallback } from '../../map/imageryCoverage';
+import { SatelliteFallbackNote } from '../../map/SatelliteFallbackNote';
 import { autoBasemap } from '../../plants/layout';
 import { symbolSvg, type SymbolShape } from '../../lib/symbols';
 import { dashPattern } from '../../lib/lineStyles';
@@ -222,12 +224,14 @@ export function EditorMap(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Mapa base ──
+  // ── Mapa base ── (sem foto de satélite na vista → mapa, até a foto voltar a existir)
+  const noImagery = useSatelliteFallback(map, basemap === 'satellite', ready);
+  const shown = noImagery ? 'streets' : basemap;
   useEffect(() => {
     const m = map.current;
     if (!m || !ready) return;
-    BASEMAPS.forEach((b) => m.setLayoutProperty(`basemap-${b.id}`, 'visibility', b.id === basemap ? 'visible' : 'none'));
-  }, [basemap, ready]);
+    BASEMAPS.forEach((b) => m.setLayoutProperty(`basemap-${b.id}`, 'visibility', b.id === shown ? 'visible' : 'none'));
+  }, [shown, ready]);
 
   // ── Cursor conforme o modo ──
   useEffect(() => {
@@ -463,6 +467,7 @@ export function EditorMap(props: Props) {
         data={BASEMAPS.map((b) => ({ value: b.id, label: b.label }))}
         aria-label="Mapa base"
       />
+      {noImagery && <SatelliteFallbackNote />}
       <Checkbox className="map-measures-toggle" size="xs" label="Medidas no mapa" checked={showMeasures} onChange={(e) => setShowMeasures(e.currentTarget.checked)} />
     </div>
   );

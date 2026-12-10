@@ -5,6 +5,8 @@ import type { LngLat } from '../lib/geodesy';
 import { useBrand } from '../brand/BrandContext';
 import { autoBasemap } from '../plants/layout';
 import { BASEMAPS, BRAZIL_CENTER, buildStyle } from './basemaps';
+import { SatelliteFallbackNote } from './SatelliteFallbackNote';
+import { useSatelliteFallback } from './imageryCoverage';
 
 export interface MapPoint {
   id: string;
@@ -78,14 +80,18 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Sem foto de satélite na vista (interior, zoom próximo) → mostra o mapa até a foto voltar a existir
+  const noImagery = useSatelliteFallback(map, basemap === 'satellite');
+  const shown = noImagery ? 'streets' : basemap;
+
   // Troca de mapa base
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    const apply = () => BASEMAPS.forEach((b) => m.setLayoutProperty(`basemap-${b.id}`, 'visibility', b.id === basemap ? 'visible' : 'none'));
+    const apply = () => BASEMAPS.forEach((b) => m.setLayoutProperty(`basemap-${b.id}`, 'visibility', b.id === shown ? 'visible' : 'none'));
     if (m.isStyleLoaded()) apply();
     else m.once('load', apply);
-  }, [basemap]);
+  }, [shown]);
 
   // Marcadores
   useEffect(() => {
@@ -192,6 +198,7 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
         data={BASEMAPS.map((b) => ({ value: b.id, label: b.label }))}
         aria-label="Mapa base"
       />
+      {noImagery && <SatelliteFallbackNote />}
     </div>
   );
 }
