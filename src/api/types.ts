@@ -344,11 +344,15 @@ export interface MapLine {
   lineType: { id: string; name: string; color: string; style: LineStyle; width: number; sortOrder: number };
 }
 
-export type PlantKind = 'LOCATION' | 'DELIMITATION';
+export type PlantKind = 'LOCATION' | 'DELIMITATION' | 'RELIEF';
+
+/** Planta de relevo: equidistância das curvas (null = automática) e cores por altitude. */
+export interface ReliefOptions { interval: number | null; hypsometric: boolean }
 
 export const PLANT_KIND_LABELS: Record<PlantKind, string> = {
   LOCATION: 'Planta de localização',
   DELIMITATION: 'Planta de delimitação',
+  RELIEF: 'Planta de relevo',
 };
 
 export interface PlantSummary {
@@ -421,7 +425,7 @@ export interface PlantSnapshotLine {
 
 export interface PlantRecord extends PlantSummary {
   /** `sideLabels` ausente nas revisões emitidas antes das cotas: reimpressas sem cotas, iguais à emissão. */
-  layout: { basemap: 'satellite' | 'streets'; center: [number, number]; zone: number; hemisphere: 'N' | 'S'; sideLabels?: SideLabels };
+  layout: { basemap: 'satellite' | 'streets'; center: [number, number]; zone: number; hemisphere: 'N' | 'S'; sideLabels?: SideLabels; relief?: ReliefOptions };
   snapshot: {
     organization: { name: string };
     enterprise: {

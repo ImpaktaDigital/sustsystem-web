@@ -1,14 +1,14 @@
 import { usePlantLogo } from '../../brand/BrandContext';
 import {
-  Alert, Badge, Box, Button, Card, Checkbox, Grid, Group, Loader, MultiSelect, Radio, SegmentedControl, Select, Stack, Text, TextInput, Title,
+  Alert, Badge, Box, Button, Card, Checkbox, Grid, Group, Loader, MultiSelect, Radio, SegmentedControl, Select, Stack, Switch, Text, TextInput, Title,
 } from '@mantine/core';
 import { modals } from '@mantine/modals';
-import { IconEye, IconFileCheck } from '@tabler/icons-react';
+import { IconEye, IconFileCheck, IconFileText } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
-import type { Area, Enterprise, MapElement, MapLine, Member, Paginated, PlantKind, PlantRecord, PlantSnapshotArea, PlantSnapshotElement, PlantSnapshotLine, SideLabels } from '../../api/types';
+import type { Area, Enterprise, MapElement, MapLine, Member, Paginated, PlantKind, PlantRecord, PlantSnapshotArea, PlantSnapshotElement, PlantSnapshotLine, ReliefOptions, SideLabels } from '../../api/types';
 import { LineSample } from '../../components/LineSample';
 import { useAuth } from '../../auth/AuthContext';
 import { LoadingBlock, PageHeader } from '../../components/common';
@@ -18,6 +18,7 @@ import { centroid, formatHa, formatMeters, type LngLat } from '../../lib/geodesy
 import { buildPlantPdf, type PlantSpec } from '../../plants/buildPlantPdf';
 import { autoBasemap, autoLayout, fittingScale, maxExtentMeters, SHEET_SIZES, STANDARD_SCALES, type SheetSize } from '../../plants/layout';
 import { archivePlantPdf } from '../../plants/archive';
+import { buildReliefReport, reliefReportFileName } from '../../plants/buildReliefReport';
 import { plantFileName, savePdf, specFromRecord } from '../../plants/spec';
 import { creaRequiredFor } from '../../lib/shared';
 import { SymbolIcon } from '../editor/ElementPanel';
@@ -27,7 +28,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 const rev = (r: number) => `R${String(r).padStart(2, '0')}`;
-const TITLES: Record<PlantKind, string> = { LOCATION: 'Planta de localização', DELIMITATION: 'Planta de delimitação' };
+const TITLES: Record<PlantKind, string> = { LOCATION: 'Planta de localização', DELIMITATION: 'Planta de delimitação', RELIEF: 'Planta de relevo' };
 
 const toSnapshotArea = (a: Area, vertexTable: boolean): PlantSnapshotArea => ({
   areaId: a.id, versionId: a.currentVersion.id, version: a.currentVersion.version, validated: !!a.currentVersion.validatedAt,
@@ -51,7 +52,8 @@ export function PlantGeneratorPage() {
   const teamQ = useQuery({ queryKey: ['users', 'team'], queryFn: () => api.get<Paginated<Member>>('/users', { status: 'ACTIVE', pageSize: 100 }), enabled: can('users.read') });
   const nextQ = useQuery({ queryKey: ['plants', id, 'next'], queryFn: () => api.get<Record<PlantKind, number>>(`/enterprises/${id}/plants/next-revisions`) });
 
-  const [kind, setKind] = useState<PlantKind>(params.get('tipo') === 'localizacao' ? 'LOCATION' : 'DELIMITATION');
+  const [kind, setKind] = useState<PlantKind>(params.get('tipo') === 'localizacao' ? 'LOCATION' : params.get('tipo') === 'relevo' ? 'RELIEF' : 'DELIMITATION');
+  const [relief, setRelief] = useState<ReliefOptions>({ interval: null, hypsometric: true });
   const [source, setSource] = useState<'validated' | 'current' | null>(null);
   const [areaIds, setAreaIds] = useState<Set<string>>(new Set());
   const [tableIds, setTableIds] = useState<string[]>([]);
@@ -91,7 +93,7 @@ export function PlantGeneratorPage() {
   useEffect(() => {
     if (linesInitialized.current || !linesQ.data) return;
     linesInitialized.current = true;
-    if (kind === 'DELIMITATION') setLineTypeIds(new Set(linesQ.data.map((l) => l.lineTypeId)));
+    if (kind !== 'LOCATION') setLineTypeIds(new Set(linesQ.data.map((l) => l.lineTypeId)));
   }, [linesQ.data, kind]);
 
   // Padrões ao carregar: versão validada se houver, todas as áreas, quadro de vértices da primeira camada, RT = responsável do empreendimento
@@ -103,7 +105,7 @@ export function PlantGeneratorPage() {
     const list = src === 'validated' ? validatedQ.data : currentQ.data;
     setAreaIds(new Set(list.map((a) => a.id)));
     setTableIds(list.length ? list.filter((a) => a.areaType.id === list[0].areaType.id).map((a) => a.id) : []);
-    if (kind === 'DELIMITATION') setElementTypeIds(new Set(elementsQ.data.map((e) => e.elementTypeId)));
+    if (kind !== 'LOCATION') setElementTypeIds(new Set(elementsQ.data.map((e) => e.elementTypeId)));
     setResponsible(enterpriseQ.data.responsibleUserId ?? me?.user.id ?? null);
   }, [currentQ.data, validatedQ.data, elementsQ.data, enterpriseQ.data, kind, me]);
 
@@ -146,9 +148,9 @@ export function PlantGeneratorPage() {
   const layout = useMemo(() => {
     const pts: LngLat[] = chosenAreas.flatMap((a) => a.currentVersion.geometry.coordinates[0] as LngLat[]);
     if (kind === 'LOCATION' && enterprisePoint) pts.push(enterprisePoint);
-    if (kind === 'DELIMITATION') chosenElements.forEach((e) => pts.push([e.longitude, e.latitude]));
-    if (kind === 'DELIMITATION') chosenLines.forEach((l) => l.coordinates.forEach((c) => pts.push(c)));
-    const auto = autoLayout(kind, pts);
+    if (kind !== 'LOCATION') chosenElements.forEach((e) => pts.push([e.longitude, e.latitude]));
+    if (kind !== 'LOCATION') chosenLines.forEach((l) => l.coordinates.forEach((c) => pts.push(c)));
+    const auto = autoLayout(kind === 'LOCATION' ? 'LOCATION' : 'DELIMITATION', pts);
     if (!auto) return null;
     const sheetSize = sheet === 'auto' ? auto.sheet : sheet;
     const scaleDenominator = scale !== 'auto' ? scale : sheet === 'auto' ? auto.scaleDenominator : fittingScale(sheetSize, auto.widthM, auto.heightM);
@@ -183,16 +185,17 @@ export function PlantGeneratorPage() {
       id: l.id, name: l.name, coordinates: l.coordinates, lengthM: l.lengthM, typeId: l.lineTypeId, typeName: l.lineType.name,
       color: l.lineType.color, style: l.lineType.style, width: l.lineType.width, sortOrder: l.lineType.sortOrder,
     })),
+    relief: kind === 'RELIEF' ? relief : undefined,
     draft,
   });
 
   const specKey = ready ? JSON.stringify({ ...buildSpec(true), revisionNotes: null }) : '';
   const stale = !!preview && preview.key !== specKey;
 
-  const generatePreview = async () => {
+  const generatePreview = async (doc: 'plant' | 'report' = 'plant') => {
     setProgress('Preparando…');
     try {
-      const bytes = await buildPlantPdf(buildSpec(true), setProgress);
+      const bytes = doc === 'report' ? await buildReliefReport(buildSpec(true), setProgress) : await buildPlantPdf(buildSpec(true), setProgress);
       if (preview) URL.revokeObjectURL(preview.url);
       setPreview({ url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' })), key: specKey });
     } catch (e) {
@@ -210,7 +213,7 @@ export function PlantGeneratorPage() {
         areaIds: chosenAreas.map((a) => a.id), vertexTableAreaIds: kind === 'DELIMITATION' ? tableIds.filter((t) => areaIds.has(t)) : [],
         elementIds: chosenElements.map((e) => e.id),
         lineIds: chosenLines.map((l) => l.id),
-        layout: { basemap, sideLabels, center: layout!.center, zone: layout!.zone, hemisphere: layout!.hemisphere },
+        layout: { basemap, sideLabels, center: layout!.center, zone: layout!.zone, hemisphere: layout!.hemisphere, ...(kind === 'RELIEF' ? { relief } : {}) },
       });
       setProgress('Gerando o PDF da revisão emitida…');
       const spec = specFromRecord(record, plantLogo);
@@ -223,15 +226,26 @@ export function PlantGeneratorPage() {
       } catch {
         archived = false;
       }
-      return { record, archived };
+      // Planta de relevo: o relatório técnico sai junto, gerado do mesmo registro
+      let report = true;
+      if (record.kind === 'RELIEF') {
+        try {
+          setProgress('Gerando o relatório técnico de relevo…');
+          savePdf(await buildReliefReport(spec, setProgress), reliefReportFileName(spec));
+        } catch {
+          report = false;
+        }
+      }
+      return { record, archived, report };
     },
-    onSuccess: ({ record: r, archived }) => {
+    onSuccess: ({ record: r, archived, report }) => {
       setProgress(null);
       queryClient.invalidateQueries({ queryKey: ['plants', id] });
       queryClient.invalidateQueries({ queryKey: ['enterprise', id] });
       queryClient.invalidateQueries({ queryKey: ['audit'] });
       notifySuccess(`${r.title} ${rev(r.revision)} emitida`);
       if (!archived) notifyError(null, 'A planta foi emitida, mas o PDF não foi arquivado. Use "Baixar PDF" na lista para arquivá-lo.');
+      if (!report) notifyError(null, 'A planta foi emitida, mas o relatório de relevo não foi gerado. Use "Relatório" na lista de plantas.');
       navigate(`/empreendimentos/${id}?aba=plantas`);
     },
     onError: (e) => { setProgress(null); notifyError(e, (e as Error).message); },
@@ -244,9 +258,10 @@ export function PlantGeneratorPage() {
         <Text fz="sm">
           A revisão <b>{rev(revision)}</b> será registrada com responsável técnico <b>{responsibleName}</b> e data {issueDate.split('-').reverse().join('/')}.
           Depois de emitida ela não pode ser alterada; ajustes geram uma nova revisão.
+          {kind === 'RELIEF' && ' Junto com a planta é baixado o relatório técnico de caracterização do relevo.'}
         </Text>
       ),
-      labels: { confirm: 'Emitir e baixar PDF', cancel: 'Cancelar' },
+      labels: { confirm: kind === 'RELIEF' ? 'Emitir e baixar PDFs' : 'Emitir e baixar PDF', cancel: 'Cancelar' },
       onConfirm: () => issue.mutate(),
     });
 
@@ -267,7 +282,7 @@ export function PlantGeneratorPage() {
           <Stack>
             <Card withBorder padding="md">
               <Stack gap="sm">
-                <SegmentedControl fullWidth value={kind} onChange={(v) => changeKind(v as PlantKind)} data={[{ value: 'DELIMITATION', label: 'Delimitação' }, { value: 'LOCATION', label: 'Localização' }]} />
+                <SegmentedControl fullWidth value={kind} onChange={(v) => changeKind(v as PlantKind)} data={[{ value: 'DELIMITATION', label: 'Delimitação' }, { value: 'LOCATION', label: 'Localização' }, { value: 'RELIEF', label: 'Relevo' }]} />
                 <TextInput label="Título" value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
               </Stack>
             </Card>
@@ -355,6 +370,15 @@ export function PlantGeneratorPage() {
                 <Select label="Escala" value={String(scale)} allowDeselect={false} onChange={(v) => setScale(!v || v === 'auto' ? 'auto' : Number(v))}
                   data={[{ value: 'auto', label: `Automática${layout ? ` (1:${layout.scaleDenominator.toLocaleString('pt-BR')})` : ''}` }, ...STANDARD_SCALES.map((s) => ({ value: String(s), label: `1:${s.toLocaleString('pt-BR')}` }))]} />
               </Group>
+              {kind === 'RELIEF' ? (
+                <Stack gap="xs" mt="sm">
+                  <Select label="Curvas de nível — equidistância" value={relief.interval === null ? 'auto' : String(relief.interval)} allowDeselect={false}
+                    onChange={(v) => setRelief((r) => ({ ...r, interval: !v || v === 'auto' ? null : Number(v) }))}
+                    data={[{ value: 'auto', label: 'Automática (pelo desnível)' }, ...[5, 10, 20, 25, 50, 100].map((m) => ({ value: String(m), label: `${m} m` }))]} />
+                  <Switch label="Cores por altitude (hipsometria)" checked={relief.hypsometric} onChange={(e) => { const on = e.currentTarget.checked; setRelief((r) => ({ ...r, hypsometric: on })); }} />
+                  <Text fz="xs" c="dimmed">Sombreamento e curvas a partir do SRTM (~30 m): bom para leitura do terreno, declividade geral e drenagem. Não substitui levantamento planialtimétrico com GNSS/estação total.</Text>
+                </Stack>
+              ) : (
               <Select mt="sm" label="Fundo da planta" value={basemapChoice} allowDeselect={false} onChange={(v) => setBasemapChoice((v ?? 'auto') as 'auto' | 'satellite' | 'streets')}
                 description={layout ? `Maior dimensão do projeto: ${formatMeters(layout.extentM)} — automático usa mapa até 999 m e satélite acima` : 'Automático: mapa até 999 m de extensão, satélite acima'}
                 data={[
@@ -362,6 +386,7 @@ export function PlantGeneratorPage() {
                   { value: 'streets', label: 'Mapa' },
                   { value: 'satellite', label: 'Satélite' },
                 ]} />
+              )}
               <Select mt="sm" label="Cotas (medida de cada lado)" value={sideLabels} allowDeselect={false} onChange={(v) => setSideLabels((v ?? 'all') as SideLabels)}
                 description="Comprimento em metros ao longo de cada lado, do lado de fora da área"
                 data={[
@@ -399,9 +424,14 @@ export function PlantGeneratorPage() {
                 <Text fz="xs" c="dimmed">{layout ? `${layout.sheetSize} paisagem · 1:${layout.scaleDenominator.toLocaleString('pt-BR')} · ${rev(revision)}` : 'Selecione ao menos uma área'}</Text>
               </div>
               <Group gap="xs">
-                <Button variant="light" leftSection={<IconEye size={16} />} onClick={generatePreview} disabled={!ready || !!progress} loading={!!progress && !issue.isPending}>
+                <Button variant="light" leftSection={<IconEye size={16} />} onClick={() => generatePreview()} disabled={!ready || !!progress} loading={!!progress && !issue.isPending}>
                   {preview ? 'Atualizar prévia' : 'Gerar prévia'}
                 </Button>
+                {kind === 'RELIEF' && (
+                  <Button variant="light" leftSection={<IconFileText size={16} />} onClick={() => generatePreview('report')} disabled={!ready || !!progress || !chosenAreas.length}>
+                    Prévia do relatório
+                  </Button>
+                )}
                 {can('plants.issue') && (
                   <Button leftSection={<IconFileCheck size={16} />} onClick={confirmIssue} disabled={!ready || !!progress || !issueDate} loading={issue.isPending}>
                     Emitir {rev(revision)}
@@ -409,7 +439,7 @@ export function PlantGeneratorPage() {
                 )}
               </Group>
             </Group>
-            {!ready && <Alert variant="light" color="yellow" mb="sm">{kind === 'DELIMITATION' ? 'Selecione ao menos uma área' : 'Informe a localização do empreendimento ou selecione uma área'} e o responsável técnico.</Alert>}
+            {!ready && <Alert variant="light" color="yellow" mb="sm">{kind !== 'LOCATION' ? 'Selecione ao menos uma área' : 'Informe a localização do empreendimento ou selecione uma área'} e o responsável técnico.</Alert>}
             {stale && <Alert variant="light" color="slateBlue" mb="sm" p="xs">As opções mudaram. Atualize a prévia para conferir.</Alert>}
             {progress && <Group gap="xs" mb="sm"><Loader size="xs" /><Text fz="sm">{progress}</Text></Group>}
             <Box style={{ height: '78vh', border: '1px solid var(--mantine-color-default-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--mantine-color-gray-1)' }}>
