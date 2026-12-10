@@ -246,16 +246,19 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
   const dpi = spec.sheetSize === 'A0' || spec.sheetSize === 'A1' ? 120 : 150;
 
   onProgress?.('Carregando a imagem de fundo…');
-  const basemapJpeg = await renderBasemap({
+  const background = await renderBasemap({
     center: spec.center, zoom: proj.zoomForDpi(dpi), widthMm: frame.map.w, heightMm: frame.map.h, dpi, basemap: spec.basemap,
   });
+  const basemapJpeg = background.jpeg;
+  // Satélite sem foto no recorte → saiu em mapa: crédito e cor dos rótulos seguem o fundo usado
+  spec = { ...spec, basemap: background.basemap };
   let inset: Uint8Array | null = null;
   const insetSize = { w: frame.side.w - 4, h: (frame.side.w - 4) * 0.62 };
   const point = spec.enterprise.latitude != null && spec.enterprise.longitude != null ? ([spec.enterprise.longitude, spec.enterprise.latitude] as LngLat) : spec.center;
   if (spec.kind === 'LOCATION') {
     onProgress?.('Carregando o mapa de situação…');
     const insetProj = paperProjection(point, 4_000_000, { x: 0, y: 0, w: insetSize.w, h: insetSize.h });
-    inset = await renderBasemap({ center: point, zoom: insetProj.zoomForDpi(150), widthMm: insetSize.w, heightMm: insetSize.h, dpi: 150, basemap: 'streets' });
+    inset = (await renderBasemap({ center: point, zoom: insetProj.zoomForDpi(150), widthMm: insetSize.w, heightMm: insetSize.h, dpi: 150, basemap: 'streets' })).jpeg;
   }
 
   onProgress?.('Montando o PDF…');
