@@ -46,7 +46,8 @@ export function DashboardPage() {
   const docs = useQuery({ queryKey: ['documents', 'summary', {}], queryFn: () => api.get<DocumentSummary>('/documents/summary'), enabled: can('documents.read') });
   const lic = useQuery({ queryKey: ['processes', 'summary', {}], queryFn: () => api.get<LicensingSummary>('/processes/summary'), enabled: can('processes.read') });
   const agenda = useQuery({ queryKey: ['agenda', 'dashboard'], queryFn: () => api.get<Agenda>('/agenda', { mine: true }) });
-  const tasks = useQuery({ queryKey: ['tasks', 'counts'], queryFn: () => api.get<TaskCounts>('/tasks/counts'), enabled: can('tasks.write') });
+  // Só as tarefas atribuídas ao próprio usuário (a lista mostra as da equipe, mas o painel é pessoal)
+  const tasks = useQuery({ queryKey: ['tasks', 'counts', 'me'], queryFn: () => api.get<TaskCounts>('/tasks/counts', { assigneeId: 'me' }), enabled: can('tasks.write') });
   const geo = useQuery({
     queryKey: ['enterprises', 'geojson'],
     queryFn: () => api.get<EnterpriseFeatureCollection>('/enterprises/geojson'),
@@ -138,12 +139,12 @@ export function DashboardPage() {
         </Card>
         {can('tasks.write') && (
           <StatCard
-            label={tasks.data?.overdue ? 'Tarefas vencidas' : 'Minhas tarefas em aberto'}
+            label={tasks.data?.overdue ? 'Minhas tarefas vencidas' : 'Minhas tarefas em aberto'}
             value={tasks.data?.overdue || tasks.data?.mine}
             loading={tasks.isLoading}
             icon={<IconChecklist />}
             color="accent"
-            to={tasks.data?.overdue ? '/tarefas?situacao=overdue' : '/tarefas'}
+            to={tasks.data?.overdue ? '/tarefas?situacao=overdue&minhas=1' : '/tarefas?minhas=1'}
           />
         )}
       </SimpleGrid>

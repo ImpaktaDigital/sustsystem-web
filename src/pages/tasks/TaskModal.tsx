@@ -9,6 +9,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { formatDateTime } from '../../lib/masks';
 import { TASK_PRIORITIES, TASK_PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS } from '../../lib/shared';
+import { canEditTask } from './taskRules';
 
 interface Member { id: string; name: string }
 
@@ -95,14 +96,18 @@ export function TaskModal({ opened, onClose, taskId, defaults }: Props) {
     onError: (e) => notifyError(e),
   });
   const canDelete = editing && task && (task.createdById === me?.user.id || can('tasks.manage'));
+  // Tarefas de outras pessoas ficam visíveis a todos, mas só quem criou, o responsável ou a gestão altera
+  const readOnly = editing && !!task && !canEditTask(task, me?.user.id, can('tasks.manage'));
 
   const memberOptions = (teamQ.data?.items ?? []).map((m) => ({ value: m.id, label: m.id === me?.user.id ? `${m.name} (eu)` : m.name }));
   if (task?.assignee && !memberOptions.some((o) => o.value === task.assignee!.id)) memberOptions.push({ value: task.assignee.id, label: task.assignee.name });
 
   return (
     <Modal opened={opened} onClose={onClose} title={editing ? 'Tarefa' : 'Nova tarefa'} size="lg">
-      <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (!readOnly) save.mutate(); }}>
         <Stack gap="sm">
+          {readOnly && <Text fz="sm" c="dimmed">Somente leitura: apenas quem criou, o responsável ou a gestão podem alterar esta tarefa.</Text>}
+          <fieldset disabled={readOnly} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'contents' }}>
           <TextInput label="O que fazer" required data-autofocus maxLength={200} value={form.title} onChange={(e) => set('title', e.currentTarget.value)} />
           <Textarea label="Detalhes" autosize minRows={2} maxRows={8} maxLength={4000} value={form.description} onChange={(e) => set('description', e.currentTarget.value)} />
           <Group grow align="flex-start">
@@ -131,6 +136,7 @@ export function TaskModal({ opened, onClose, taskId, defaults }: Props) {
               value={form.enterpriseId} onChange={(v) => set('enterpriseId', v)}
             />
           )}
+          </fieldset>
           {task && <TaskLinks task={task} />}
           {task && (
             <Text fz="xs" c="dimmed">
@@ -152,7 +158,7 @@ export function TaskModal({ opened, onClose, taskId, defaults }: Props) {
             ) : <span />}
             <Group>
               <Button variant="default" onClick={onClose}>Fechar</Button>
-              <Button type="submit" loading={save.isPending} disabled={form.title.trim().length < 2}>{editing ? 'Salvar' : 'Criar tarefa'}</Button>
+              {!readOnly && <Button type="submit" loading={save.isPending} disabled={form.title.trim().length < 2}>{editing ? 'Salvar' : 'Criar tarefa'}</Button>}
             </Group>
           </Group>
         </Stack>

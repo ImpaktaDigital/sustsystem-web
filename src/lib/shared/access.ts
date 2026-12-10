@@ -57,10 +57,12 @@ export const PERMISSIONS = [
   'processes.write',
   /** Configurar órgãos ambientais e tipos de licença (com o roteiro de etapas). */
   'licensing.configure',
-  /** Criar tarefas e conduzir as suas (atribuídas a si ou criadas por si). */
+  /** Criar tarefas, ver as em aberto da organização (inclusive as de processos) e conduzir as suas. */
   'tasks.write',
-  /** Ver e conduzir as tarefas de toda a equipe. */
+  /** Conduzir (editar, concluir, excluir) as tarefas de toda a equipe. */
   'tasks.manage',
+  /** Ver todas as tarefas, inclusive as concluídas/canceladas de outras pessoas (só administrador). */
+  'tasks.read_all',
   /** Consultar o financeiro: contas a pagar e a receber, taxas de clientes e fluxo de caixa. */
   'finance.read',
   /** Lançar contas, parcelar, dar baixa e configurar categorias financeiras. */
