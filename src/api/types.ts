@@ -188,16 +188,28 @@ export interface EnterpriseFeatureCollection {
   }>;
 }
 
-/** GET /enterprises/temperatures — atual (MET Norway) e média recente (NASA POWER). */
+export interface ClimateSource { name: string; description: string; url: string; license: string }
+
+/** GET /enterprises/temperatures — temperatura atual (MET Norway) em cada empreendimento do mapa. */
 export interface EnterpriseTemperatures {
   generatedAt: string;
   truncated: boolean;
-  sources: Record<'current' | 'climate', { name: string; description: string; url: string; license: string }>;
-  items: Array<{
-    id: string;
-    current: { temperature: number; time: string } | null;
-    climate: { mean: number; min: number; max: number; from: string; to: string; days: number } | null;
-  }>;
+  source: ClimateSource;
+  items: Array<{ id: string; longitude: number; latitude: number; current: { temperature: number; time: string } | null }>;
+}
+
+/** GET /climate/temperature-grid — temperatura atual numa grade sobre a área visível (linhas do norte para o sul). */
+export interface TemperatureGrid {
+  step: number;
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+  cols: number;
+  rows: number;
+  values: Array<number | null>;
+  generatedAt: string;
+  source: ClimateSource;
 }
 
 // ───────────── Áreas (Parte 3) ─────────────

@@ -312,28 +312,12 @@ body {
 .list-card { text-decoration: none; color: inherit; transition: border-color .15s; }
 .list-card:hover { border-color: var(--mantine-color-blue-4); }
 
-/* Etiqueta no mapa (ex.: temperatura do empreendimento) — anel branco para ler sobre satélite e sobre o mapa */
-.map-badge {
-  /* sem position: o MapLibre posiciona o marcador (absolute), o que também ancora a seta */
-  width: max-content;
-  min-width: 34px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--badge-bg);
-  color: var(--badge-fg);
-  font: 700 12px/18px var(--mantine-font-family);
-  text-align: center;
-  box-shadow: 0 0 0 2px #ffffff, 0 1px 4px rgba(0, 0, 0, 0.45);
-  margin-bottom: 6px;
-}
-.map-badge::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: -6px;
-  transform: translateX(-50%);
-  border: 5px solid transparent;
-  border-top-color: #ffffff;
-  border-bottom: 0;
+/* Rótulos da camada sobreposta (ex.: temperatura em pontos da grade) — texto com halo, sem capturar o mouse */
+.map-overlay-label {
+  pointer-events: none;
+  font: 600 11px/1 var(--mantine-font-family);
+  color: #191919;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff;
+  white-space: nowrap;
 }
 .temp-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }

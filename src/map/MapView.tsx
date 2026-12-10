@@ -17,9 +17,18 @@ export interface MapPoint {
   href?: string;
   /** Linhas extras no balão (texto simples). */
   details?: string[];
-  /** Etiqueta no lugar do alfinete (ex.: temperatura), com cor de fundo e de texto. */
-  badge?: { text: string; bg: string; fg: string };
 }
+
+/** Imagem georreferenciada sobre o mapa base (ex.: camada de temperatura), com rótulos opcionais. */
+export interface MapOverlay {
+  url: string;
+  /** Cantos [lng, lat]: noroeste, nordeste, sudeste, sudoeste. */
+  coordinates: [[number, number], [number, number], [number, number], [number, number]];
+  opacity?: number;
+  labels?: Array<{ longitude: number; latitude: number; text: string }>;
+}
+
+export interface MapBounds { west: number; south: number; east: number; north: number }
 
 interface Props {
   height?: number | string;
@@ -36,12 +45,15 @@ interface Props {
   polygons?: Array<{ id: string; geometry: { type: 'Polygon'; coordinates: number[][][] }; color: string }>;
   /** Linhas (ex.: levantadas em campo), desenhadas com a cor do tipo. */
   lines?: Array<{ id: string; coordinates: number[][]; color: string }>;
+  overlay?: MapOverlay | null;
+  /** Chamado ao abrir o mapa e ao terminar cada movimento, com a área visível. */
+  onViewChange?: (bounds: MapBounds) => void;
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** Mapa MapLibre com alternância Mapa/Satélite, marcadores e seleção de ponto por clique. */
-export function MapView({ height = 400, points = [], selected, onPick, initialBasemap = 'streets', onPointClick, focus, polygons, lines }: Props) {
+export function MapView({ height = 400, points = [], selected, onPick, initialBasemap = 'streets', onPointClick, focus, polygons, lines, overlay, onViewChange }: Props) {
   const pinColor = useBrand().tones.brand.solid;
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
@@ -49,6 +61,9 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
   const selectedMarker = useRef<Marker | null>(null);
   const pickRef = useRef(onPick);
   const pointClickRef = useRef(onPointClick);
+  const viewChangeRef = useRef(onViewChange);
+  viewChangeRef.current = onViewChange;
+  const overlayLabels = useRef<Marker[]>([]);
   const [basemap, setBasemap] = useState(() => {
     if (initialBasemap !== 'auto') return initialBasemap;
     const pts: LngLat[] = [
@@ -76,6 +91,12 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), 'top-right');
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
     m.on('click', (e) => pickRef.current?.({ longitude: e.lngLat.lng, latitude: e.lngLat.lat }));
+    const emitView = () => {
+      const b = m.getBounds();
+      viewChangeRef.current?.({ west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() });
+    };
+    m.on('load', emitView);
+    m.on('moveend', emitView);
     map.current = m;
     return () => {
       m.remove();
@@ -107,18 +128,7 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
         `<strong>${escapeHtml(p.title)}</strong>${p.subtitle ? `<br><span style="color:#666">${escapeHtml(p.subtitle)}</span>` : ''}` +
           (p.details ?? []).map((d) => `<br><span style="font-size:12px">${escapeHtml(d)}</span>`).join(''),
       );
-      let badgeEl: HTMLElement | undefined;
-      if (p.badge) {
-        badgeEl = document.createElement('div');
-        badgeEl.className = 'map-badge';
-        badgeEl.textContent = p.badge.text;
-        badgeEl.style.setProperty('--badge-bg', p.badge.bg);
-        badgeEl.style.setProperty('--badge-fg', p.badge.fg);
-      }
-      const mk = new maplibregl.Marker(badgeEl ? { element: badgeEl, anchor: 'bottom' } : { color: pinColor })
-        .setLngLat([p.longitude, p.latitude])
-        .setPopup(popup)
-        .addTo(m);
+      const mk = new maplibregl.Marker({ color: pinColor }).setLngLat([p.longitude, p.latitude]).setPopup(popup).addTo(m);
       const el = mk.getElement();
       el.style.cursor = 'pointer';
       el.setAttribute('aria-label', p.title);
@@ -195,6 +205,37 @@ export function MapView({ height = 400, points = [], selected, onPick, initialBa
     if (m.isStyleLoaded()) apply();
     else m.once('load', apply);
   }, [polygons, lines]);
+
+  // Camada sobreposta (imagem georreferenciada abaixo dos polígonos e dos alfinetes) + rótulos
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const apply = () => {
+      const src = m.getSource('overlay') as maplibregl.ImageSource | undefined;
+      if (!overlay) {
+        if (m.getLayer('overlay')) m.removeLayer('overlay');
+        if (src) m.removeSource('overlay');
+      } else if (src) {
+        src.updateImage({ url: overlay.url, coordinates: overlay.coordinates });
+        m.setPaintProperty('overlay', 'raster-opacity', overlay.opacity ?? 0.5);
+      } else {
+        m.addSource('overlay', { type: 'image', url: overlay.url, coordinates: overlay.coordinates });
+        m.addLayer(
+          { id: 'overlay', type: 'raster', source: 'overlay', paint: { 'raster-opacity': overlay.opacity ?? 0.5, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
+          m.getLayer('polygons-fill') ? 'polygons-fill' : undefined,
+        );
+      }
+      overlayLabels.current.forEach((mk) => mk.remove());
+      overlayLabels.current = (overlay?.labels ?? []).map((l) => {
+        const el = document.createElement('div');
+        el.className = 'map-overlay-label';
+        el.textContent = l.text;
+        return new maplibregl.Marker({ element: el }).setLngLat([l.longitude, l.latitude]).addTo(m);
+      });
+    };
+    if (m.isStyleLoaded()) apply();
+    else m.once('load', apply);
+  }, [overlay]);
 
   // Centralização solicitada pelo formulário
   useEffect(() => {
