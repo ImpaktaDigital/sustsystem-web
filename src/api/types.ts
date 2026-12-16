@@ -344,7 +344,8 @@ export interface MapLine {
   lineType: { id: string; name: string; color: string; style: LineStyle; width: number; sortOrder: number };
 }
 
-export type PlantKind = 'LOCATION' | 'DELIMITATION' | 'RELIEF';
+/** LOCATION: planta de localização (substituída pela de percurso; revisões antigas continuam disponíveis). */
+export type PlantKind = 'LOCATION' | 'DELIMITATION' | 'RELIEF' | 'ROUTE';
 
 /** Planta de relevo: equidistância das curvas (null = automática) e cores por altitude. */
 export interface ReliefOptions { interval: number | null; hypsometric: boolean }
@@ -353,7 +354,39 @@ export const PLANT_KIND_LABELS: Record<PlantKind, string> = {
   LOCATION: 'Planta de localização',
   DELIMITATION: 'Planta de delimitação',
   RELIEF: 'Planta de relevo',
+  ROUTE: 'Planta de percurso',
 };
+
+/** Etapa do roteiro guiado (instrução em português, como o serviço de rotas devolve). */
+export interface RouteStep {
+  instruction: string;
+  /** Vias da etapa (nome ou número da rodovia). */
+  streets: string[];
+  /** Distância (m) e tempo (s) da etapa, até a próxima manobra. */
+  distanceM: number;
+  durationS: number;
+  /** Local da manobra. */
+  point: [number, number];
+  /** Tipo de manobra do Valhalla (partida, curva, rotatória, chegada...). */
+  type: number;
+}
+
+/** Percurso da planta de percurso, guardado no layout da revisão (o PDF sai igual mesmo que o mapa viário mude). */
+export interface RouteData {
+  origin: { label: string; point: [number, number] };
+  destination: { label: string; point: [number, number] };
+  distanceM: number;
+  durationS: number;
+  /** Traçado simplificado [lng, lat]. */
+  geometry: Array<[number, number]>;
+  steps: RouteStep[];
+  hasToll: boolean;
+  hasFerry: boolean;
+  hasHighway: boolean;
+  provider: string;
+  /** Data e hora do cálculo (ISO). */
+  computedAt: string;
+}
 
 export interface PlantSummary {
   id: string;
@@ -425,7 +458,7 @@ export interface PlantSnapshotLine {
 
 export interface PlantRecord extends PlantSummary {
   /** `sideLabels` ausente nas revisões emitidas antes das cotas: reimpressas sem cotas, iguais à emissão. */
-  layout: { basemap: 'satellite' | 'streets'; center: [number, number]; zone: number; hemisphere: 'N' | 'S'; sideLabels?: SideLabels; relief?: ReliefOptions };
+  layout: { basemap: 'satellite' | 'streets'; center: [number, number]; zone: number; hemisphere: 'N' | 'S'; sideLabels?: SideLabels; relief?: ReliefOptions; route?: RouteData };
   snapshot: {
     organization: { name: string };
     enterprise: {

@@ -20,3 +20,32 @@ describe('fundo automático da planta', () => {
     expect(autoBasemap(line(5000))).toBe('satellite');
   });
 });
+
+describe('enquadramento', () => {
+  it('passo de escala anda pela lista padrão', async () => {
+    const { stepScale } = await import('./layout');
+    expect(stepScale(2000, 1)).toBe(2500);
+    expect(stepScale(2000, -1)).toBe(1500);
+    expect(stepScale(2200, 1)).toBe(2500);
+    expect(stepScale(2200, -1)).toBe(2000);
+    expect(stepScale(100, -1)).toBe(100);
+  });
+
+  it('ocupação da moldura e se o projeto cabe', async () => {
+    const { frameFit, frameOf, autoLayout } = await import('./layout');
+    const pts = line(400);
+    const auto = autoLayout('DELIMITATION', pts)!;
+    const fit = frameFit(auto.sheet, auto.scaleDenominator, auto.center, pts);
+    expect(fit.fits).toBe(true);
+    // 400 m numa moldura de A3: largura do mapa em metros = largura (mm) × escala / 1000
+    const mapM = (frameOf(auto.sheet).map.w * auto.scaleDenominator) / 1000;
+    expect(fit.widthPct).toBeCloseTo((400 / mapM) * 100, 0);
+    expect(frameFit(auto.sheet, 200, auto.center, pts).fits).toBe(false);
+  });
+
+  it('percurso usa A4 até 6 km e A3 acima', async () => {
+    const { autoLayout } = await import('./layout');
+    expect(autoLayout('ROUTE', line(3000))!.sheet).toBe('A4');
+    expect(autoLayout('ROUTE', line(9000))!.sheet).toBe('A3');
+  });
+});
