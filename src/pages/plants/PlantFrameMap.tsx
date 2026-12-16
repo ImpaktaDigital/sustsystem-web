@@ -29,6 +29,8 @@ interface Props {
   onPick?: (point: LngLat) => void;
   /** Reenquadra a vista (moldura + dados) sempre que mudar. */
   fitKey: string;
+  /** Aproximação máxima ao enquadrar (padrão 18). */
+  maxZoom?: number;
 }
 
 type Fc = GeoJSON.FeatureCollection;
@@ -38,7 +40,7 @@ const fc = (features: GeoJSON.Feature[]): Fc => ({ type: 'FeatureCollection', fe
  * Mapa de enquadramento do gerador de plantas: mostra o que cabe na folha (retângulo da moldura do mapa na escala escolhida)
  * sobre as áreas, linhas e o percurso. Arrastar a moldura muda o centro da planta.
  */
-export function PlantFrameMap({ height = 360, basemap, frame, onFrameMove, polygons, lines, points, onPick, fitKey }: Props) {
+export function PlantFrameMap({ height = 360, basemap, frame, onFrameMove, polygons, lines, points, onPick, fitKey, maxZoom = 18 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -161,7 +163,7 @@ export function PlantFrameMap({ height = 360, basemap, frame, onFrameMove, polyg
     if (!all.length) return;
     const b = new maplibregl.LngLatBounds(all[0], all[0]);
     all.forEach((p) => b.extend(p));
-    m.fitBounds(b, { padding: 28, maxZoom: 18, duration: 300 });
+    m.fitBounds(b, { padding: 28, maxZoom, duration: 300 });
   }, [fitKey, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

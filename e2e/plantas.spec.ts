@@ -85,6 +85,39 @@ async function mockGoogle(page: Page) {
   return fallback;
 }
 
+/**
+ * Mapa do Google simulado: a API devolve uma chave de navegador de teste e o script do Google é trocado por uma versão
+ * mínima que registra marcadores, linhas e o clique no mapa (window.__gm) — testa a integração sem chave real.
+ */
+async function mockGoogleMap(page: Page) {
+  await page.route(/\/api\/v1\/maps\/config$/, (route) => route.fulfill({ json: { browserKey: 'chave-de-teste', server: true } }));
+  await page.route('https://maps.googleapis.com/maps/api/js**', (route) => route.fulfill({ contentType: 'text/javascript', body: `
+    window.__gm = { markers: [], polylines: [], click: null, pan: null };
+    const reg = (list, x) => window.__gm[list].push(x);
+    const unreg = (list, x) => { window.__gm[list] = window.__gm[list].filter((y) => y !== x); };
+    window.google = { maps: {
+      SymbolPath: { CIRCLE: 0 },
+      Map: class { constructor(el) { el.dataset.gm = 'ok'; this.z = 13; }
+        addListener(ev, fn) { if (ev === 'click') window.__gm.click = fn; } setOptions() {} fitBounds() {} setCenter() {}
+        setZoom(z) { this.z = z; } getZoom() { return this.z; } panTo(p) { window.__gm.pan = p; } },
+      Marker: class { constructor(o) { this.o = o; this.l = {}; reg('markers', this); }
+        setMap(m) { if (!m) unreg('markers', this); } setPosition(p) { this.o.position = p; } addListener(ev, fn) { this.l[ev] = fn; } },
+      Polyline: class { constructor() { reg('polylines', this); } setMap(m) { if (!m) unreg('polylines', this); } },
+      LatLngBounds: class { extend() {} },
+    } };
+    window[new URL(document.currentScript.src).searchParams.get('callback')]();
+  ` }));
+  await page.route('https://nominatim.openstreetmap.org/reverse**', (route) => route.fulfill({
+    json: { address: { road: 'Rua Felício Marcondes', house_number: '50', suburb: 'Centro', city: 'Guarulhos', state: 'São Paulo', 'ISO3166-2-lvl4': 'BR-SP', postcode: '07010-000', country_code: 'br' } },
+  }));
+  return {
+    labels: () => page.evaluate(() => (window as unknown as { __gm: { markers: Array<{ o: { label?: { text: string } } }> } }).__gm.markers.map((m) => m.o.label?.text).filter(Boolean).sort()),
+    lines: () => page.evaluate(() => (window as unknown as { __gm: { polylines: unknown[] } }).__gm.polylines.length),
+    click: (lat: number, lng: number) => page.evaluate(([la, ln]) => (window as unknown as { __gm: { click: (e: unknown) => void } }).__gm.click({ latLng: { lat: () => la, lng: () => ln } }), [lat, lng]),
+    pan: () => page.evaluate(() => (window as unknown as { __gm: { pan: unknown } }).__gm.pan),
+  };
+}
+
 async function mockRouting(page: Page) {
   await page.route('https://photon.komoot.io/api/**', (route) => route.fulfill({
     json: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [-46.5333, -23.4689] }, properties: { name: 'Praça Getúlio Vargas', street: 'Praça Getúlio Vargas', district: 'Centro', city: 'Guarulhos', state: 'São Paulo', postcode: '07011-000' } }] },
@@ -209,6 +242,7 @@ test('gestor emite planta de percurso com roteiro e configura símbolo', async (
   test.setTimeout(240_000);
   await mockRouting(page);
   const fallback = await mockGoogle(page);
+  const gm = await mockGoogleMap(page);
   await login(page, 'gestor@sustsystem.dev');
   await openEnterprise(page);
   await page.getByRole('tab', { name: 'Plantas' }).click();
@@ -219,7 +253,21 @@ test('gestor emite planta de percurso com roteiro e configura símbolo', async (
   await expect(page.getByText('Informe o endereço de partida para traçar o percurso.').first()).toBeVisible();
   await expect(page.getByRole('button', { name: /^Emitir R\d{2}$/ })).toBeDisabled();
 
-  // Partida como no app de transporte: digita, escolhe a sugestão e a rota é traçada
+  // Mapa do Google com o destino (B); sem partida, um toque no mapa já marca o A e traça a rota
+  await expect(page.getByTestId('google-route-map')).toHaveAttribute('data-gm', 'ok');
+  await expect.poll(gm.labels).toEqual(['B']);
+  await gm.click(-23.4655, -46.5322);
+  await expect(page.getByTestId('route-origin')).toHaveValue('Rua Felício Marcondes, 50 — Centro — Guarulhos/SP');
+  await expect(page.getByTestId('route-summary')).toContainText('3,2 km');
+  await expect.poll(gm.labels).toEqual(['A', 'B']);
+  expect(await gm.lines()).toBeGreaterThanOrEqual(2);
+  await expect(page.getByRole('link', { name: 'Conferir no Google Maps' })).toHaveAttribute('href', /google\.com\/maps\/dir\/\?api=1&origin=-23\.4655%2C-46\.5322/);
+  // Roteiro numerado: clicar numa etapa leva o mapa até ela
+  await page.getByTestId('route-steps').getByRole('button').nth(1).click();
+  await expect.poll(gm.pan).not.toBeNull();
+
+  // Partida como no app de transporte: digita, escolhe a sugestão e a rota é refeita
+  await page.getByRole('button', { name: 'Limpar partida' }).click();
   await page.getByTestId('route-origin').fill('Praça Getúlio');
   await expect(page.getByText('Sugestões do Google Maps')).toBeVisible();
   await page.getByRole('option', { name: /Praça Getúlio Vargas/ }).click();
