@@ -200,10 +200,31 @@ test('engenheira posiciona elemento, gera prévia e emite planta de delimitaçã
   const scaleBox = page.getByRole('textbox', { name: 'Escala' });
   await expect(scaleBox).toHaveValue(/^Automática \(1:/);
   const autoScale = Number((await scaleBox.inputValue()).match(/1:([\d.]+)/)![1].replace(/\./g, ''));
+  const scaleOf = async () => Number((await scaleBox.inputValue()).match(/1:([\d.]+)/)![1].replace(/\./g, ''));
   await page.getByRole('button', { name: 'Afastar' }).click();
-  const wider = Number((await scaleBox.inputValue()).replace('1:', '').replace(/\./g, ''));
+  const wider = await scaleOf();
   expect(wider).toBeGreaterThan(autoScale);
-  await expect(page.getByText('Projeto inteiro na folha.')).toBeVisible();
+  await expect(page.getByTestId('frame-status')).toContainText('Projeto inteiro na folha');
+  await page.getByRole('button', { name: 'Ajustar automaticamente' }).click();
+  await expect(scaleBox).toHaveValue(/^Automática/);
+  // Arrastar um canto para fora aumenta a área (escala maior); para dentro, diminui
+  const dragCorner = async (factor: number) => {
+    await page.waitForTimeout(1200); // mapa parado (cantos atualizados)
+    const corners = JSON.parse((await page.getByTestId('plant-frame-map').getAttribute('data-frame-corners'))!) as Array<[number, number]>;
+    const [cx, cy] = [(corners[0][0] + corners[2][0]) / 2, (corners[0][1] + corners[2][1]) / 2];
+    const [x, y] = corners[2];
+    const box = (await page.getByTestId('plant-frame-map').boundingBox())!;
+    await page.mouse.move(box.x + x, box.y + y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + cx + (x - cx) * factor, box.y + cy + (y - cy) * factor, { steps: 10 });
+    await page.mouse.up();
+  };
+  await dragCorner(1.3);
+  await expect(scaleBox).not.toHaveValue(/^Automática/);
+  const bigger = await scaleOf();
+  expect(bigger).toBeGreaterThan(autoScale);
+  await dragCorner(0.6);
+  await expect.poll(scaleOf).toBeLessThan(bigger);
   await page.getByRole('button', { name: 'Ajustar automaticamente' }).click();
   await expect(scaleBox).toHaveValue(/^Automática/);
   await page.getByRole('button', { name: 'Prévia da planta' }).click();
