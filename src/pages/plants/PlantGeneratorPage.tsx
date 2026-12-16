@@ -18,7 +18,7 @@ import { notifyError, notifySuccess } from '../../components/notify';
 import { epsgOf, suggestedUtm } from '../../lib/crs';
 import { reverseGeocode } from '../../lib/geocode';
 import { centroid, formatHa, formatMeters, type LngLat } from '../../lib/geodesy';
-import { computeRoute, formatDistance, formatDuration, lastMileM, mainRoads, searchPlaces, type PlaceOption } from '../../lib/routing';
+import { computeRoute, formatDistance, formatDuration, lastMileM, mainRoads, resolvePlace, searchPlaces, type PlaceOption } from '../../lib/routing';
 import { buildPlantPdf, type PlantSpec } from '../../plants/buildPlantPdf';
 import { autoBasemap, autoLayout, fittingScale, frameCorners, frameFit, maxExtentMeters, ROUTE_PADDING, SHEET_SIZES, STANDARD_SCALES, stepScale, type SheetSize } from '../../plants/layout';
 import { archivePlantPdf } from '../../plants/archive';
@@ -88,6 +88,7 @@ export function PlantGeneratorPage() {
   const [debouncedQuery] = useDebouncedValue(originQuery, 350);
   const [originOptions, setOriginOptions] = useState<PlaceOption[]>([]);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [origin, setOrigin] = useState<{ label: string; point: LngLat } | null>(null);
   const [route, setRoute] = useState<RouteData | null>(null);
   const [routing, setRouting] = useState(false);
@@ -174,13 +175,13 @@ export function PlantGeneratorPage() {
 
   // Sugestões de endereço enquanto digita (perto do empreendimento primeiro)
   useEffect(() => {
-    if (kind !== 'ROUTE' || debouncedQuery.trim().length < 3 || debouncedQuery === origin?.label) { setOriginOptions([]); return; }
+    if (kind !== 'ROUTE' || debouncedQuery.trim().length < 3 || debouncedQuery === origin?.label) { setOriginOptions([]); setSearchError(null); return; }
     const ctrl = new AbortController();
     setSearching(true);
     searchPlaces(debouncedQuery, destinationPoint, ctrl.signal)
-      .then(setOriginOptions)
-      .catch((e) => { if ((e as Error).name !== 'AbortError') setOriginOptions([]); })
-      .finally(() => setSearching(false));
+      .then((opts) => { setOriginOptions(opts); setSearchError(opts.length ? null : 'Nenhum endereço encontrado. Inclua número, bairro ou cidade, ou marque a partida no mapa.'); })
+      .catch((e) => { if ((e as Error).name !== 'AbortError') { setOriginOptions([]); setSearchError((e as Error).message); } })
+      .finally(() => { if (!ctrl.signal.aborted) setSearching(false); });
     return () => ctrl.abort();
   }, [debouncedQuery, kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -197,12 +198,23 @@ export function PlantGeneratorPage() {
     return () => ctrl.abort();
   }, [origin, destinationKey, kind, enterprise?.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const chooseOrigin = (value: string) => {
+  const chooseOrigin = async (value: string) => {
     const opt = originOptions.find((o) => optionValue(o) === value);
     if (!opt) return;
-    setOrigin({ label: [opt.label, opt.detail].filter(Boolean).join(' — '), point: opt.point });
-    setOriginQuery([opt.label, opt.detail].filter(Boolean).join(' — '));
+    const typed = [opt.label, opt.detail].filter(Boolean).join(' — ');
+    setOriginQuery(typed);
     setOriginOptions([]);
+    setSearchError(null);
+    try {
+      setSearching(true);
+      const place = await resolvePlace(opt);
+      setOrigin(place);
+      setOriginQuery(place.label);
+    } catch (e) {
+      setSearchError((e as Error).message);
+    } finally {
+      setSearching(false);
+    }
   };
 
   const pickOrigin = async (p: LngLat) => {
@@ -219,7 +231,7 @@ export function PlantGeneratorPage() {
     setOriginQuery(label);
   };
 
-  const clearOrigin = () => { setOrigin(null); setOriginQuery(''); setRoute(null); setRouteError(null); };
+  const clearOrigin = () => { setOrigin(null); setOriginQuery(''); setRoute(null); setRouteError(null); setSearchError(null); };
 
   /** Pontos que a planta precisa mostrar (definem a folha, a escala e o centro automáticos). */
   const contentPoints = useMemo(() => {
@@ -428,6 +440,8 @@ export function PlantGeneratorPage() {
                       return <div><Text fz="sm">{o?.label ?? option.value}</Text>{o?.detail && <Text fz="xs" c="dimmed">{o.detail}</Text>}</div>;
                     }}
                     comboboxProps={{ withinPortal: true }}
+                    error={searchError ?? undefined}
+                    description={originOptions.some((o) => o.placeId) ? 'Sugestões do Google Maps' : undefined}
                     data-testid="route-origin"
                   />
                   <Group gap="xs">

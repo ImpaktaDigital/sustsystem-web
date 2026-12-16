@@ -56,6 +56,35 @@ function polyline6(points: Array<[number, number]>) {
 }
 
 /** Busca de endereços (Photon) e rotas (Valhalla) simuladas: o teste não depende dos serviços públicos. */
+/** Respostas da API para o Google Maps (o ambiente de teste não tem chave); conta as chamadas ao serviço livre de reserva. */
+async function mockGoogle(page: Page) {
+  const fallback = { photon: 0, valhalla: 0 };
+  page.on('request', (r) => {
+    if (r.url().startsWith('https://photon.komoot.io/')) fallback.photon++;
+    if (r.url().startsWith('https://valhalla1.openstreetmap.de/')) fallback.valhalla++;
+  });
+  await page.route(/\/api\/v1\/maps\/places\?/, (route) => route.fulfill({
+    json: [{ placeId: 'ChIJ-teste-guarulhos', label: 'Praça Getúlio Vargas', detail: 'Centro, Guarulhos - SP, 07011-000' }],
+  }));
+  await page.route(/\/api\/v1\/maps\/places\/ChIJ-teste-guarulhos/, (route) => route.fulfill({
+    json: { label: 'Praça Getúlio Vargas - Centro, Guarulhos - SP, 07011-000', point: [-46.5333, -23.4689] },
+  }));
+  await page.route(/\/api\/v1\/maps\/route$/, (route) => {
+    const { origin, destination } = route.request().postDataJSON() as { origin: { label: string; point: [number, number] }; destination: { label: string; point: [number, number] } };
+    const mid: [number, number] = [origin.point[0], destination.point[1]];
+    return route.fulfill({ json: {
+      origin, destination, distanceM: 3200, durationS: 420, geometry: [origin.point, mid, destination.point],
+      steps: [
+        { instruction: 'Siga na direção sul na Rua Dom Pedro II.', streets: ['Rua Dom Pedro II'], distanceM: 1400, durationS: 200, point: origin.point, type: 2 },
+        { instruction: 'Vire à direita na Avenida Tiradentes.', streets: ['Avenida Tiradentes'], distanceM: 1800, durationS: 220, point: mid, type: 0 },
+        { instruction: 'Você chegou ao destino.', streets: [], distanceM: 0, durationS: 0, point: destination.point, type: 4 },
+      ],
+      hasToll: false, hasFerry: false, hasHighway: false, provider: 'Google Maps Platform (Routes API)', computedAt: new Date().toISOString(),
+    } });
+  });
+  return fallback;
+}
+
 async function mockRouting(page: Page) {
   await page.route('https://photon.komoot.io/api/**', (route) => route.fulfill({
     json: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [-46.5333, -23.4689] }, properties: { name: 'Praça Getúlio Vargas', street: 'Praça Getúlio Vargas', district: 'Centro', city: 'Guarulhos', state: 'São Paulo', postcode: '07011-000' } }] },
@@ -179,6 +208,7 @@ test('engenheira posiciona elemento, gera prévia e emite planta de delimitaçã
 test('gestor emite planta de percurso com roteiro e configura símbolo', async ({ page }) => {
   test.setTimeout(240_000);
   await mockRouting(page);
+  const fallback = await mockGoogle(page);
   await login(page, 'gestor@sustsystem.dev');
   await openEnterprise(page);
   await page.getByRole('tab', { name: 'Plantas' }).click();
@@ -191,9 +221,12 @@ test('gestor emite planta de percurso com roteiro e configura símbolo', async (
 
   // Partida como no app de transporte: digita, escolhe a sugestão e a rota é traçada
   await page.getByTestId('route-origin').fill('Praça Getúlio');
+  await expect(page.getByText('Sugestões do Google Maps')).toBeVisible();
   await page.getByRole('option', { name: /Praça Getúlio Vargas/ }).click();
+  await expect(page.getByTestId('route-origin')).toHaveValue('Praça Getúlio Vargas - Centro, Guarulhos - SP, 07011-000');
   await expect(page.getByTestId('route-summary')).toContainText('3,2 km');
   await expect(page.getByTestId('route-summary')).toContainText('3 etapas');
+  expect(fallback).toEqual({ photon: 0, valhalla: 0 }); // Google respondeu: o serviço de reserva não foi consultado
   await shot(page, '34-percurso-rota');
   await page.getByRole('button', { name: 'Prévia do relatório' }).click();
   await expect(page.getByTitle('Prévia do relatório')).toBeVisible({ timeout: 120_000 });
