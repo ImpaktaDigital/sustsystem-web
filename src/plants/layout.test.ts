@@ -26,6 +26,12 @@ describe('enquadramento', () => {
     const { stepScale } = await import('./layout');
     expect(stepScale(2000, 1)).toBe(2500);
     expect(stepScale(2000, -1)).toBe(1500);
+    const { snapScale } = await import('./layout');
+    expect(snapScale(2000)).toBe(2000);
+    expect(snapScale(2200)).toBe(2000);
+    expect(snapScale(2300)).toBe(2500);
+    expect(snapScale(9_000_000)).toBe(2000000);
+    expect(snapScale(10)).toBe(100);
     expect(stepScale(2200, 1)).toBe(2500);
     expect(stepScale(2200, -1)).toBe(2000);
     expect(stepScale(100, -1)).toBe(100);

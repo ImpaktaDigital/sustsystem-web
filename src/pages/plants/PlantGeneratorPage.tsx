@@ -1,6 +1,6 @@
 import { usePlantLogo } from '../../brand/BrandContext';
 import {
-  ActionIcon, Alert, Badge, Box, Button, Card, Checkbox, Grid, Group, Loader, MultiSelect, Progress, Radio, SegmentedControl, Select, Stack, Switch, Text,
+  ActionIcon, Alert, Badge, Box, Button, Card, Checkbox, Grid, Group, Loader, MultiSelect, Radio, SegmentedControl, Select, Stack, Switch, Text,
   TextInput, Title, Tooltip,
 } from '@mantine/core';
 import { modals } from '@mantine/modals';
@@ -18,7 +18,7 @@ import { epsgOf, suggestedUtm } from '../../lib/crs';
 import { centroid, formatHa, formatMeters, type LngLat } from '../../lib/geodesy';
 import { computeRoute, lastMileM } from '../../lib/routing';
 import { buildPlantPdf, type PlantSpec } from '../../plants/buildPlantPdf';
-import { autoBasemap, autoLayout, fittingScale, frameCorners, frameFit, maxExtentMeters, ROUTE_PADDING, SHEET_SIZES, STANDARD_SCALES, stepScale, type SheetSize } from '../../plants/layout';
+import { autoBasemap, autoLayout, fittingScale, frameCorners, frameFit, maxExtentMeters, ROUTE_PADDING, SHEET_SIZES, snapScale, STANDARD_SCALES, stepScale, type SheetSize } from '../../plants/layout';
 import { archivePlantPdf } from '../../plants/archive';
 import { buildPlantReport, REPORT_LABELS } from '../../plants/reports';
 import { plantFileName, savePdf, specFromRecord } from '../../plants/spec';
@@ -343,9 +343,9 @@ export function PlantGeneratorPage() {
   const unvalidatedCount = currentAreas.length - validatedAreas.length;
   const fill = layout ? Math.max(layout.fit.widthPct, layout.fit.heightPct) : 0;
   const fitStatus = !layout ? null : !layout.fit.fits
-    ? { color: 'red', text: 'Parte do projeto fica fora da folha: afaste (−) ou use uma folha maior.' }
-    : fill < 40 ? { color: 'yellow', text: 'Sobra bastante espaço: aproxime (+) para mais detalhe.' }
-    : { color: 'teal', text: 'Projeto inteiro na folha.' };
+    ? { color: 'red', text: 'Parte fica fora da folha: aumente o quadro' }
+    : fill < 40 ? { color: 'yellow', text: 'Sobra espaço: diminua o quadro' }
+    : { color: 'teal', text: 'Projeto inteiro na folha' };
   const missingText = kind === 'ROUTE'
     ? (!destinationPoint ? 'Informe a localização do empreendimento (ou selecione uma área) para servir de destino.' : 'Informe o endereço de partida para traçar o percurso.')
     : 'Selecione ao menos uma área.';
@@ -442,40 +442,9 @@ export function PlantGeneratorPage() {
             </Card>
 
             <Card withBorder padding="md">
-              <Group justify="space-between" mb="xs">
-                <Title order={6}>Folha e enquadramento</Title>
-                <Button size="compact-xs" variant="subtle" leftSection={<IconFocusCentered size={14} />} onClick={resetFraming} disabled={sheet === 'auto' && scale === 'auto' && !centerOverride}>
-                  Ajustar automaticamente
-                </Button>
-              </Group>
-              <Select label="Folha (ABNT, paisagem)" value={sheet} allowDeselect={false} onChange={(v) => { setSheet((v ?? 'auto') as 'auto' | SheetSize); setScale('auto'); }}
-                data={[{ value: 'auto', label: `Automática${layout ? ` (${layout.auto.sheet})` : ''}` }, ...SHEET_SIZES.map((s) => ({ value: s, label: s }))]} />
-              <Text fz="sm" fw={500} mt="sm" mb={4}>Escala</Text>
-              <Group gap={6} wrap="nowrap">
-                <Tooltip label="Afastar (mostra mais terreno)">
-                  <ActionIcon variant="default" size="lg" aria-label="Afastar" disabled={!layout} onClick={() => layout && setScale(stepScale(layout.scaleDenominator, 1))}><IconMinus size={16} /></ActionIcon>
-                </Tooltip>
-                <Select
-                  style={{ flex: 1 }} aria-label="Escala" value={scale === 'auto' ? 'auto' : String(scale)} allowDeselect={false} searchable
-                  onChange={(v) => setScale(!v || v === 'auto' ? 'auto' : Number(v))}
-                  data={[{ value: 'auto', label: `Automática${layout ? ` (${scaleLabel(layout.autoScale)})` : ''}` }, ...STANDARD_SCALES.map((s) => ({ value: String(s), label: scaleLabel(s) }))]}
-                />
-                <Tooltip label="Aproximar (mais detalhe)">
-                  <ActionIcon variant="default" size="lg" aria-label="Aproximar" disabled={!layout} onClick={() => layout && setScale(stepScale(layout.scaleDenominator, -1))}><IconPlus size={16} /></ActionIcon>
-                </Tooltip>
-              </Group>
-              {layout && fitStatus && (
-                <Box mt="sm">
-                  <Group justify="space-between" mb={4}>
-                    <Text fz="xs" c="dimmed">Ocupação da moldura do mapa</Text>
-                    <Text fz="xs" fw={600}>{Math.round(fill)}%</Text>
-                  </Group>
-                  <Progress value={Math.min(100, fill)} color={fitStatus.color} size="sm" />
-                  <Text fz="xs" c={fitStatus.color === 'teal' ? 'dimmed' : fitStatus.color === 'red' ? 'red' : 'orange'} mt={4}>{fitStatus.text}</Text>
-                </Box>
-              )}
+              <Title order={6} mb="xs">Apresentação</Title>
               {kind === 'RELIEF' ? (
-                <Stack gap="xs" mt="sm">
+                <Stack gap="xs">
                   <Select label="Curvas de nível — equidistância" value={relief.interval === null ? 'auto' : String(relief.interval)} allowDeselect={false}
                     onChange={(v) => setRelief((r) => ({ ...r, interval: !v || v === 'auto' ? null : Number(v) }))}
                     data={[{ value: 'auto', label: 'Automática (pelo desnível)' }, ...[5, 10, 20, 25, 50, 100].map((m) => ({ value: String(m), label: `${m} m` }))]} />
@@ -483,7 +452,7 @@ export function PlantGeneratorPage() {
                   <Text fz="xs" c="dimmed">Sombreamento e curvas a partir do SRTM (~30 m): bom para leitura do terreno, declividade geral e drenagem. Não substitui levantamento planialtimétrico com GNSS/estação total.</Text>
                 </Stack>
               ) : (
-                <Select mt="sm" label="Fundo da planta" value={basemapChoice} allowDeselect={false} onChange={(v) => setBasemapChoice((v ?? 'auto') as 'auto' | 'satellite' | 'streets')}
+                <Select label="Fundo da planta" value={basemapChoice} allowDeselect={false} onChange={(v) => setBasemapChoice((v ?? 'auto') as 'auto' | 'satellite' | 'streets')}
                   description={kind === 'ROUTE' ? 'Automático: mapa (vias e nomes de ruas)' : layout ? `Maior dimensão do projeto: ${formatMeters(layout.extentM)} — automático usa mapa até 999 m e satélite acima` : 'Automático: mapa até 999 m de extensão, satélite acima'}
                   data={[
                     { value: 'auto', label: `Automático (${basemap === 'satellite' ? 'satélite' : 'mapa'})` },
@@ -534,18 +503,51 @@ export function PlantGeneratorPage() {
               />
             )}
             <Card withBorder padding="md">
-              <Group justify="space-between" mb="xs">
+              <Group mb={6}>
                 <div>
                   <Title order={5}>{kind === 'ROUTE' ? 'Enquadramento na folha' : 'Enquadramento'}</Title>
-                  <Text fz="xs" c="dimmed">O retângulo tracejado é a moldura do mapa na folha. Arraste-o para reposicionar; use − e + para mudar a escala.</Text>
+                  <Text fz="xs" c="dimmed">Arraste o quadro para mover a área. Arraste um canto para aumentar ou diminuir (a escala se ajusta).</Text>
                 </div>
-                {layout && <Badge variant="light" size="lg">{layout.sheetSize} · {scaleLabel(layout.scaleDenominator)}</Badge>}
+              </Group>
+              <Group gap="md" mb="xs" wrap="wrap" data-testid="frame-toolbar">
+                <Group gap={6} wrap="nowrap">
+                  <Text fz="sm" fw={500}>Folha</Text>
+                  <SegmentedControl size="xs" value={sheet} onChange={(v) => { setSheet(v as 'auto' | SheetSize); setScale('auto'); }} aria-label="Folha"
+                    data={[{ value: 'auto', label: `Auto${layout && sheet === 'auto' ? ` (${layout.auto.sheet})` : ''}` }, ...SHEET_SIZES.map((x) => ({ value: x, label: x }))]} />
+                </Group>
+                <Group gap={6} wrap="nowrap">
+                  <Text fz="sm" fw={500}>Escala</Text>
+                  <Tooltip label="Afastar (mostra mais terreno)">
+                    <ActionIcon variant="default" aria-label="Afastar" disabled={!layout} onClick={() => layout && setScale(stepScale(layout.scaleDenominator, 1))}><IconMinus size={14} /></ActionIcon>
+                  </Tooltip>
+                  <Select
+                    size="xs" w={150} aria-label="Escala" value={scale === 'auto' ? 'auto' : String(scale)} allowDeselect={false} searchable
+                    onChange={(v) => setScale(!v || v === 'auto' ? 'auto' : Number(v))}
+                    data={[{ value: 'auto', label: `Automática${layout ? ` (${scaleLabel(layout.autoScale)})` : ''}` }, ...STANDARD_SCALES.map((x) => ({ value: String(x), label: scaleLabel(x) }))]}
+                  />
+                  <Tooltip label="Aproximar (mais detalhe)">
+                    <ActionIcon variant="default" aria-label="Aproximar" disabled={!layout} onClick={() => layout && setScale(stepScale(layout.scaleDenominator, -1))}><IconPlus size={14} /></ActionIcon>
+                  </Tooltip>
+                </Group>
+                <Tooltip label="Ajustar automaticamente (folha, escala e posição)">
+                  <ActionIcon variant="light" aria-label="Ajustar automaticamente" onClick={resetFraming} disabled={sheet === 'auto' && scale === 'auto' && !centerOverride}><IconFocusCentered size={16} /></ActionIcon>
+                </Tooltip>
+              </Group>
+              <Group gap={6} mb="xs" h={22} data-testid="frame-status">
+                {layout && fitStatus && (
+                  <>
+                    <Box w={10} h={10} style={{ borderRadius: '50%', background: `var(--mantine-color-${fitStatus.color}-6)` }} />
+                    <Text fz="sm" c={fitStatus.color === 'teal' ? undefined : fitStatus.color === 'red' ? 'red' : 'orange'}>{fitStatus.text}</Text>
+                    <Text fz="xs" c="dimmed">· ocupa {Math.round(fill)}% da moldura · {layout.sheetSize} · {scaleLabel(layout.scaleDenominator)}</Text>
+                  </>
+                )}
               </Group>
               <PlantFrameMap
                 height={380}
                 basemap={basemap}
                 frame={layout?.corners ?? null}
                 onFrameMove={setCenterOverride}
+                onFrameResize={(k) => layout && setScale(snapScale(layout.scaleDenominator * k))}
                 polygons={framePolygons}
                 lines={frameLines}
                 points={framePoints}

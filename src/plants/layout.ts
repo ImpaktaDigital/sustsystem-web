@@ -195,3 +195,8 @@ export function stepScale(current: number, dir: 1 | -1) {
   if (dir === 1) return STANDARD_SCALES[Math.min(STANDARD_SCALES.length - 1, STANDARD_SCALES[i] === current ? i + 1 : i)];
   return STANDARD_SCALES[Math.max(0, i - 1)];
 }
+
+/** Escala padrão mais próxima (em proporção) de um valor livre — usada ao redimensionar a moldura pelo canto. */
+export function snapScale(value: number) {
+  return STANDARD_SCALES.reduce((best, s) => (Math.abs(Math.log(s / value)) < Math.abs(Math.log(best / value)) ? s : best), STANDARD_SCALES[0]);
+}
