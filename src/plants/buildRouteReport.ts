@@ -2,7 +2,7 @@ import { rgb } from 'pdf-lib';
 import type { RouteData } from '../api/types';
 import { toDms, toUtm } from '../lib/crs';
 import { formatHa, segment, type LngLat } from '../lib/geodesy';
-import { ARRIVAL_TYPES, formatDistance, formatDuration, lastMileM, mainRoads } from '../lib/routing';
+import { ARRIVAL_TYPES, formatDistance, formatDuration, isGoogleRoute, lastMileM, mainRoads } from '../lib/routing';
 import { BLACK, drawPin, drawRoute, hex, nf, ROUTE_BLUE, ROUTE_END, ROUTE_START, type PlantSpec } from './buildPlantPdf';
 import { paperProjection } from './layout';
 import { renderBasemap } from './renderMap';
@@ -208,9 +208,14 @@ export async function buildRouteReport(spec: PlantSpec, onProgress?: (msg: strin
   wr.heading(`${++sec}. DADOS E METODOLOGIA`);
   wr.bullet(`Ponto de referência do empreendimento: localização cadastrada no sistema${areas.length ? ', com as áreas na versão usada na planta de referência' : ''}. Coordenadas convertidas para SIRGAS 2000 / UTM fuso ${spec.zone}${spec.hemisphere} pelas fórmulas de Gauss-Krüger (elipsoide GRS80).`);
   if (route) {
-    wr.bullet('Partida: endereço localizado no OpenStreetMap (serviço Photon) ou ponto marcado diretamente no mapa pelo responsável técnico.');
-    wr.bullet(`Percurso: menor tempo de viagem em automóvel calculado pelo ${route.provider}, a partir da malha viária colaborativa do OpenStreetMap (licença ODbL), com instruções de navegação em português do Brasil. Distâncias medidas ao longo do traçado; tempos estimados pelas velocidades típicas de cada tipo de via.`);
-    wr.bullet('As coordenadas do GNSS e do OpenStreetMap (WGS 84) e o SIRGAS 2000 são compatíveis no nível do metro, suficiente para navegação e localização.');
+    if (isGoogleRoute(route)) {
+      wr.bullet('Partida: endereço localizado pela busca de lugares do Google Maps (Places API) ou ponto marcado diretamente no mapa pelo responsável técnico.');
+      wr.bullet(`Percurso: rota em automóvel calculada pelo ${route.provider}, sem considerar o trânsito do momento, com instruções de navegação em português do Brasil. Distâncias medidas ao longo do traçado; tempos estimados pelas velocidades típicas de cada via. Dados de percurso © Google.`);
+    } else {
+      wr.bullet('Partida: endereço localizado no OpenStreetMap (serviço Photon) ou ponto marcado diretamente no mapa pelo responsável técnico.');
+      wr.bullet(`Percurso: menor tempo de viagem em automóvel calculado pelo ${route.provider}, a partir da malha viária colaborativa do OpenStreetMap (licença ODbL), com instruções de navegação em português do Brasil. Distâncias medidas ao longo do traçado; tempos estimados pelas velocidades típicas de cada tipo de via.`);
+    }
+    wr.bullet('As coordenadas do GNSS e dos serviços de mapa (WGS 84) e o SIRGAS 2000 são compatíveis no nível do metro, suficiente para navegação e localização.');
   }
   wr.bullet('Mapas: base cartográfica do OpenStreetMap; norte da quadrícula no topo das figuras, com escala gráfica e numérica.');
 
@@ -219,7 +224,7 @@ export async function buildRouteReport(spec: PlantSpec, onProgress?: (msg: strin
   if (route) {
     wr.bullet('O percurso indicado é uma referência de acesso e não dispensa a observância da sinalização e das normas de trânsito (Lei Federal nº 9.503/1997 — Código de Trânsito Brasileiro).');
     wr.bullet('As condições das vias (pavimentação, pontes, trechos alagáveis, porteiras e acessos privados) não foram verificadas em campo; estradas sem pavimentação podem ficar intransitáveis no período chuvoso.');
-    wr.bullet(`Tempos de viagem são estimativas sem trânsito; o mapeamento colaborativo pode estar incompleto em áreas rurais. Percurso válido na data do cálculo (${formatDate(route.computedAt)}).`);
+    wr.bullet(`Tempos de viagem são estimativas sem trânsito; o mapeamento viário pode estar incompleto em áreas rurais. Percurso válido na data do cálculo (${formatDate(route.computedAt)}).`);
     if (lastMileM(route) > 20) wr.bullet(`Entre o fim da via mapeada e o ponto do empreendimento há cerca de ${formatDistance(lastMileM(route))} de acesso não representado, indicado tracejado no mapa; recomenda-se registrar esse trecho com GNSS na próxima vistoria.`);
   }
   wr.bullet('A localização tem caráter informativo e não substitui o levantamento topográfico ou georreferenciado do imóvel.');

@@ -1,20 +1,54 @@
+import { api, ApiError } from '../api/client';
 import type { RouteData, RouteStep } from '../api/types';
 import { segment, type LngLat } from './geodesy';
 
 /**
- * Busca de endereços enquanto se digita (Photon, sobre o OpenStreetMap) e cálculo de rota com roteiro guiado em português
- * (Valhalla, sobre o OpenStreetMap). Os dois são serviços públicos e gratuitos, sem chave, mantidos pela Komoot e pela FOSSGIS:
- * uso leve e interativo, sem consultas em massa. Para volume maior, basta trocar as URLs por instâncias próprias.
+ * Busca de endereços enquanto se digita e cálculo de rota com roteiro guiado em português.
+ * Principal: Google Maps Platform (Places + Routes) pela API do SustSystem — a chave fica só no servidor.
+ * Reserva, quando a API não tem chave ou o Google falha: Photon (Komoot) e Valhalla (FOSSGIS), ambos sobre o OpenStreetMap,
+ * públicos e gratuitos (uso leve e interativo, sem consultas em massa).
  */
 const PHOTON_URL = 'https://photon.komoot.io/api/';
 const VALHALLA_URL = 'https://valhalla1.openstreetmap.de/route';
 export const ROUTE_PROVIDER = 'Valhalla (FOSSGIS) sobre dados do OpenStreetMap';
+export const isGoogleRoute = (r: Pick<RouteData, 'provider'>) => /google/i.test(r.provider);
+
+/** A API respondeu que o Google não está configurado (503): não insiste até recarregar a página. */
+let googleOff = false;
+/** Token da sessão de busca do Google (do primeiro caractere digitado até a escolha), para cobrar como uma sessão só. */
+let searchSession: string | null = null;
+const newSession = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+function aborted(signal?: AbortSignal) {
+  if (signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
+}
+
+/** Chama o Google pela API; null = usar a reserva (sem chave, sem permissão ou falha do Google). */
+async function viaGoogle<T>(call: () => Promise<T>, signal?: AbortSignal): Promise<T | null> {
+  if (googleOff) return null;
+  try {
+    const out = await call();
+    aborted(signal);
+    return out;
+  } catch (e) {
+    aborted(signal);
+    if (e instanceof ApiError && (e.status === 503 || e.status === 403)) googleOff = true;
+    // 404 do Google na rota = não há caminho; a reserva tenta mesmo assim (outra malha viária)
+    return null;
+  }
+}
+
+/** Só para os testes. */
+export function resetGoogleState() { googleOff = false; searchSession = null; }
 
 export interface PlaceOption {
   label: string;
   /** Linha secundária (bairro, município/UF, CEP). */
   detail: string;
-  point: LngLat;
+  /** Coordenadas — nas sugestões do Google só chegam ao escolher (ver resolvePlace). */
+  point?: LngLat;
+  /** Sugestão do Google: id do local. */
+  placeId?: string;
 }
 
 interface PhotonFeature {
@@ -55,11 +89,42 @@ export async function searchPlaces(q: string, near: LngLat | null, signal?: Abor
   const coords = parseCoordinates(q);
   if (coords) return [{ label: `Coordenadas ${coords[1].toFixed(6)}, ${coords[0].toFixed(6)}`, detail: 'Latitude, longitude (graus decimais)', point: coords }];
   if (q.trim().length < 3) return [];
+  searchSession ??= newSession();
+  const session = searchSession;
+  const google = await viaGoogle(
+    () => api.get<{ placeId: string; label: string; detail: string }[]>('/maps/places', { q: q.trim(), lat: near?.[1], lng: near?.[0], session }),
+    signal,
+  );
+  if (google) return google.map((g) => ({ label: g.label, detail: g.detail, placeId: g.placeId }));
+  try {
+    return await searchPhoton(q, near, signal);
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    throw new Error('A busca de endereços não respondeu. Tente de novo em instantes ou marque a partida no mapa.');
+  }
+}
+
+/** Coordenadas e endereço completo da sugestão escolhida (as do Google só vêm agora; encerra a sessão de busca). */
+export async function resolvePlace(opt: PlaceOption): Promise<{ label: string; point: LngLat }> {
+  const label = [opt.label, opt.detail].filter(Boolean).join(' — ');
+  if (opt.point) return { label, point: opt.point };
+  if (!opt.placeId) throw new Error('Local sem coordenadas');
+  const session = searchSession ?? undefined;
+  searchSession = null;
+  try {
+    const place = await api.get<{ label: string; point: LngLat }>(`/maps/places/${encodeURIComponent(opt.placeId)}`, { session });
+    return { label: place.label || label, point: place.point };
+  } catch {
+    throw new Error('Não foi possível obter as coordenadas desse endereço. Tente outra sugestão ou marque a partida no mapa.');
+  }
+}
+
+async function searchPhoton(q: string, near: LngLat | null, signal?: AbortSignal): Promise<PlaceOption[]> {
   const url = new URL(PHOTON_URL);
   const params: Record<string, string> = { q: q.trim(), limit: '7', lang: 'default', countrycode: 'BR' };
   if (near) Object.assign(params, { lat: String(near[1]), lon: String(near[0]), location_bias_scale: '0.3' });
   url.search = new URLSearchParams(params).toString();
-  const res = await fetch(url, { signal });
+  const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`A busca de endereços respondeu ${res.status}`);
   const data = (await res.json()) as { features: PhotonFeature[] };
   const seen = new Set<string>();
@@ -176,8 +241,22 @@ export function ptInstruction(text: string) {
 /** Tipos de manobra de chegada no Valhalla (destino, destino à direita/à esquerda). */
 export const ARRIVAL_TYPES = [4, 5, 6];
 
-/** Rota de carro da partida até o destino, com roteiro em português do Brasil. */
+/** Traçado leve para guardar na revisão: tolerância proporcional à extensão (folha impressa não distingue menos que isso). */
+function lightGeometry(shape: LngLat[], distanceM: number): LngLat[] {
+  const tolerance = Math.min(25, Math.max(1, distanceM / 20_000));
+  let geometry = simplifyLine(shape, tolerance);
+  for (let t = tolerance * 2; geometry.length > 4000; t *= 2) geometry = simplifyLine(shape, t);
+  return geometry.map(([x, y]) => [Number(x.toFixed(6)), Number(y.toFixed(6))]);
+}
+
+/** Rota de carro da partida até o destino, com roteiro em português do Brasil (Google; reserva: Valhalla). */
 export async function computeRoute(origin: { label: string; point: LngLat }, destination: { label: string; point: LngLat }, signal?: AbortSignal): Promise<RouteData> {
+  const google = await viaGoogle(() => api.post<RouteData>('/maps/route', { origin, destination }), signal);
+  if (google) return { ...google, geometry: lightGeometry(google.geometry, google.distanceM) };
+  return computeValhalla(origin, destination, signal);
+}
+
+async function computeValhalla(origin: { label: string; point: LngLat }, destination: { label: string; point: LngLat }, signal?: AbortSignal): Promise<RouteData> {
   const body = {
     locations: [{ lon: origin.point[0], lat: origin.point[1] }, { lon: destination.point[0], lat: destination.point[1] }],
     costing: 'auto',
@@ -211,17 +290,13 @@ export async function computeRoute(origin: { label: string; point: LngLat }, des
     point: shape[Math.min(m.begin_shape_index, shape.length - 1)],
     type: m.type,
   }));
-  // Traçado leve para guardar na revisão: tolerância proporcional à extensão (folha impressa não distingue menos que isso)
   const distanceM = Math.round(data.trip.summary.length * 1000);
-  const tolerance = Math.min(25, Math.max(1, distanceM / 20_000));
-  let geometry = simplifyLine(shape, tolerance);
-  for (let t = tolerance * 2; geometry.length > 4000; t *= 2) geometry = simplifyLine(shape, t);
   return {
     origin: { label: origin.label, point: origin.point },
     destination: { label: destination.label, point: destination.point },
     distanceM,
     durationS: Math.round(data.trip.summary.time),
-    geometry: geometry.map(([x, y]) => [Number(x.toFixed(6)), Number(y.toFixed(6))]),
+    geometry: lightGeometry(shape, distanceM),
     steps,
     hasToll: !!data.trip.summary.has_toll,
     hasFerry: !!data.trip.summary.has_ferry,
