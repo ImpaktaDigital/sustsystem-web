@@ -350,6 +350,45 @@ export function PlantGeneratorPage() {
     ? (!destinationPoint ? 'Informe a localização do empreendimento (ou selecione uma área) para servir de destino.' : 'Informe o endereço de partida para traçar o percurso.')
     : 'Selecione ao menos uma área.';
 
+  /** Folha, escala e status: mesmo controle no enquadramento e no card do percurso. */
+  const framingControls = (
+    <>
+      <Group gap="md" mb="xs" wrap="wrap" data-testid="frame-toolbar">
+        <Group gap={6} wrap="nowrap">
+          <Text fz="sm" fw={500}>Folha</Text>
+          <SegmentedControl size="xs" value={sheet} onChange={(v) => { setSheet(v as 'auto' | SheetSize); setScale('auto'); }} aria-label="Folha"
+            data={[{ value: 'auto', label: `Auto${layout && sheet === 'auto' ? ` (${layout.auto.sheet})` : ''}` }, ...SHEET_SIZES.map((x) => ({ value: x, label: x }))]} />
+        </Group>
+        <Group gap={6} wrap="nowrap">
+          <Text fz="sm" fw={500}>Escala</Text>
+          <Tooltip label="Afastar (mostra mais terreno)">
+            <ActionIcon variant="default" aria-label="Afastar" disabled={!layout} onClick={() => layout && setScale(stepScale(layout.scaleDenominator, 1))}><IconMinus size={14} /></ActionIcon>
+          </Tooltip>
+          <Select
+            size="xs" w={180} aria-label="Escala" value={scale === 'auto' ? 'auto' : String(scale)} allowDeselect={false} searchable
+            onChange={(v) => setScale(!v || v === 'auto' ? 'auto' : Number(v))}
+            data={[{ value: 'auto', label: `Automática${layout ? ` (${scaleLabel(layout.autoScale)})` : ''}` }, ...STANDARD_SCALES.map((x) => ({ value: String(x), label: scaleLabel(x) }))]}
+          />
+          <Tooltip label="Aproximar (mais detalhe)">
+            <ActionIcon variant="default" aria-label="Aproximar" disabled={!layout} onClick={() => layout && setScale(stepScale(layout.scaleDenominator, -1))}><IconPlus size={14} /></ActionIcon>
+          </Tooltip>
+        </Group>
+        <Tooltip label="Ajustar automaticamente (folha, escala e posição)">
+          <ActionIcon variant="light" aria-label="Ajustar automaticamente" onClick={resetFraming} disabled={sheet === 'auto' && scale === 'auto' && !centerOverride}><IconFocusCentered size={16} /></ActionIcon>
+        </Tooltip>
+      </Group>
+      <Group gap={6} mb="xs" h={22} data-testid="frame-status">
+        {layout && fitStatus && (
+          <>
+            <Box w={10} h={10} style={{ borderRadius: '50%', background: `var(--mantine-color-${fitStatus.color}-6)` }} />
+            <Text fz="sm" c={fitStatus.color === 'teal' ? undefined : fitStatus.color === 'red' ? 'red' : 'orange'}>{fitStatus.text}</Text>
+            <Text fz="xs" c="dimmed">· ocupa {Math.round(fill)}% da moldura · {layout.sheetSize} · {scaleLabel(layout.scaleDenominator)}</Text>
+          </>
+        )}
+      </Group>
+    </>
+  );
+
   return (
     <>
       <PageHeader
@@ -491,70 +530,6 @@ export function PlantGeneratorPage() {
 
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack>
-            {kind === 'ROUTE' && (
-              <RoutePlanner
-                destination={destinationPoint ? { label: enterprise.name, point: destinationPoint } : null}
-                destinationNote={enterprisePoint ? 'Ponto de localização do empreendimento' : destinationPoint ? 'Centro das áreas selecionadas (empreendimento sem ponto de localização)' : undefined}
-                origin={origin}
-                onOrigin={setOrigin}
-                route={route}
-                routing={routing}
-                routeError={routeError}
-              />
-            )}
-            <Card withBorder padding="md">
-              <Group mb={6}>
-                <div>
-                  <Title order={5}>{kind === 'ROUTE' ? 'Enquadramento na folha' : 'Enquadramento'}</Title>
-                  <Text fz="xs" c="dimmed">Arraste o quadro para mover a área. Arraste um canto para aumentar ou diminuir (a escala se ajusta).</Text>
-                </div>
-              </Group>
-              <Group gap="md" mb="xs" wrap="wrap" data-testid="frame-toolbar">
-                <Group gap={6} wrap="nowrap">
-                  <Text fz="sm" fw={500}>Folha</Text>
-                  <SegmentedControl size="xs" value={sheet} onChange={(v) => { setSheet(v as 'auto' | SheetSize); setScale('auto'); }} aria-label="Folha"
-                    data={[{ value: 'auto', label: `Auto${layout && sheet === 'auto' ? ` (${layout.auto.sheet})` : ''}` }, ...SHEET_SIZES.map((x) => ({ value: x, label: x }))]} />
-                </Group>
-                <Group gap={6} wrap="nowrap">
-                  <Text fz="sm" fw={500}>Escala</Text>
-                  <Tooltip label="Afastar (mostra mais terreno)">
-                    <ActionIcon variant="default" aria-label="Afastar" disabled={!layout} onClick={() => layout && setScale(stepScale(layout.scaleDenominator, 1))}><IconMinus size={14} /></ActionIcon>
-                  </Tooltip>
-                  <Select
-                    size="xs" w={150} aria-label="Escala" value={scale === 'auto' ? 'auto' : String(scale)} allowDeselect={false} searchable
-                    onChange={(v) => setScale(!v || v === 'auto' ? 'auto' : Number(v))}
-                    data={[{ value: 'auto', label: `Automática${layout ? ` (${scaleLabel(layout.autoScale)})` : ''}` }, ...STANDARD_SCALES.map((x) => ({ value: String(x), label: scaleLabel(x) }))]}
-                  />
-                  <Tooltip label="Aproximar (mais detalhe)">
-                    <ActionIcon variant="default" aria-label="Aproximar" disabled={!layout} onClick={() => layout && setScale(stepScale(layout.scaleDenominator, -1))}><IconPlus size={14} /></ActionIcon>
-                  </Tooltip>
-                </Group>
-                <Tooltip label="Ajustar automaticamente (folha, escala e posição)">
-                  <ActionIcon variant="light" aria-label="Ajustar automaticamente" onClick={resetFraming} disabled={sheet === 'auto' && scale === 'auto' && !centerOverride}><IconFocusCentered size={16} /></ActionIcon>
-                </Tooltip>
-              </Group>
-              <Group gap={6} mb="xs" h={22} data-testid="frame-status">
-                {layout && fitStatus && (
-                  <>
-                    <Box w={10} h={10} style={{ borderRadius: '50%', background: `var(--mantine-color-${fitStatus.color}-6)` }} />
-                    <Text fz="sm" c={fitStatus.color === 'teal' ? undefined : fitStatus.color === 'red' ? 'red' : 'orange'}>{fitStatus.text}</Text>
-                    <Text fz="xs" c="dimmed">· ocupa {Math.round(fill)}% da moldura · {layout.sheetSize} · {scaleLabel(layout.scaleDenominator)}</Text>
-                  </>
-                )}
-              </Group>
-              <PlantFrameMap
-                height={380}
-                basemap={basemap}
-                frame={layout?.corners ?? null}
-                onFrameMove={setCenterOverride}
-                onFrameResize={(k) => layout && setScale(snapScale(layout.scaleDenominator * k))}
-                polygons={framePolygons}
-                lines={frameLines}
-                points={framePoints}
-                fitKey={fitKey}
-              />
-            </Card>
-
             <Card withBorder padding="md">
               <Group justify="space-between" mb="sm">
                 <div>
@@ -575,10 +550,21 @@ export function PlantGeneratorPage() {
                   )}
                 </Group>
               </Group>
-              {!ready && <Alert variant="light" color="yellow" mb="sm">{hasContent ? 'Informe o responsável técnico.' : missingText}</Alert>}
+              {!ready && (
+                <Alert variant="light" color="yellow" mb="sm">
+                  <Group justify="space-between" gap="xs">
+                    <span>{hasContent ? 'Informe o responsável técnico.' : missingText}</span>
+                    {kind === 'ROUTE' && !hasContent && (
+                      <Button size="compact-sm" variant="light" color="yellow" onClick={() => document.getElementById('route-planner')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                        Informar partida ↓
+                      </Button>
+                    )}
+                  </Group>
+                </Alert>
+              )}
               {stale && <Alert variant="light" color="slateBlue" mb="sm" p="xs">As opções mudaram. Atualize a prévia para conferir.</Alert>}
               {progress && <Group gap="xs" mb="sm"><Loader size="xs" /><Text fz="sm">{progress}</Text></Group>}
-              <Box style={{ height: '78vh', border: '1px solid var(--mantine-color-default-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--mantine-color-gray-1)' }}>
+              <Box style={{ height: preview ? '78vh' : 200, transition: 'height .2s', border: '1px solid var(--mantine-color-default-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--mantine-color-gray-1)' }}>
                 {preview ? (
                   <iframe title={preview.doc === 'report' ? 'Prévia do relatório' : 'Prévia da planta'} src={preview.url} style={{ width: '100%', height: '100%', border: 0 }} data-testid="plant-preview" />
                 ) : (
@@ -589,6 +575,46 @@ export function PlantGeneratorPage() {
                 )}
               </Box>
             </Card>
+
+            {kind === 'ROUTE' ? (
+              <RoutePlanner
+                destination={destinationPoint ? { label: enterprise.name, point: destinationPoint } : null}
+                destinationNote={enterprisePoint ? 'Ponto de localização do empreendimento' : destinationPoint ? 'Centro das áreas selecionadas (empreendimento sem ponto de localização)' : undefined}
+                origin={origin}
+                onOrigin={setOrigin}
+                route={route}
+                routing={routing}
+                routeError={routeError}
+                framing={framingControls}
+                frame={{
+                  corners: layout?.corners ?? null,
+                  onMove: setCenterOverride,
+                  onResize: (k) => layout && setScale(snapScale(layout.scaleDenominator * k)),
+                  fitKey,
+                }}
+              />
+            ) : (
+            <Card withBorder padding="md">
+              <Group mb={6}>
+                <div>
+                  <Title order={5}>Enquadramento</Title>
+                  <Text fz="xs" c="dimmed">Arraste o quadro para mover a área. Arraste um canto para aumentar ou diminuir (a escala se ajusta).</Text>
+                </div>
+              </Group>
+              {framingControls}
+              <PlantFrameMap
+                height={380}
+                basemap={basemap}
+                frame={layout?.corners ?? null}
+                onFrameMove={setCenterOverride}
+                onFrameResize={(k) => layout && setScale(snapScale(layout.scaleDenominator * k))}
+                polygons={framePolygons}
+                lines={frameLines}
+                points={framePoints}
+                fitKey={fitKey}
+              />
+            </Card>
+            )}
           </Stack>
         </Grid.Col>
       </Grid>

@@ -19,7 +19,26 @@ interface Props {
   focus: { point: LngLat; key: string } | null;
   /** O Google não carregou: a tela troca pelo mapa OpenStreetMap. */
   onFail: (message: string) => void;
+  /** Quadro da folha (cantos); arrastar move (onFrameMove), puxar um canto muda o tamanho (onFrameResize). */
+  frame?: LngLat[] | null;
+  onFrameMove?: (center: LngLat) => void;
+  onFrameResize?: (factor: number) => void;
+  /** Reenquadra a vista (rota + quadro) quando muda: folha, escala ou rota. */
+  fitKey?: string;
 }
+
+const FRAME_COLOR = '#c2410c';
+const WORLD = [{ lat: -85, lng: -180 }, { lat: -85, lng: 0 }, { lat: -85, lng: 180 }, { lat: 85, lng: 180 }, { lat: 85, lng: 0 }, { lat: 85, lng: -180 }];
+/** Distância aproximada (m) — só para a proporção do redimensionamento. */
+const meters = (a: google.maps.LatLngLiteral, b: google.maps.LatLngLiteral) => {
+  const k = Math.cos(((a.lat + b.lat) / 2) * Math.PI / 180);
+  return Math.hypot((a.lng - b.lng) * k, a.lat - b.lat) * 111_320;
+};
+const middle = (c: google.maps.LatLngLiteral[]) => ({ lat: (c[0].lat + c[2].lat) / 2, lng: (c[0].lng + c[2].lng) / 2 });
+const scaled = (c: google.maps.LatLngLiteral[], k: number) => {
+  const m = middle(c);
+  return c.map((p) => ({ lat: m.lat + (p.lat - m.lat) * k, lng: m.lng + (p.lng - m.lng) * k }));
+};
 
 const ll = ([lng, lat]: LngLat) => ({ lat, lng });
 const pin = (g: typeof google.maps, color: string): google.maps.Symbol => ({
@@ -27,7 +46,7 @@ const pin = (g: typeof google.maps, color: string): google.maps.Symbol => ({
 });
 
 /** Mapa do Google do percurso: partida A (arrastável), destino B, rota e etapa em destaque. */
-export function GoogleRouteMap({ apiKey, height, origin, destination, route, picking, onPick, focus, onFail }: Props) {
+export function GoogleRouteMap({ apiKey, height, origin, destination, route, picking, onPick, focus, onFail, frame, onFrameMove, onFrameResize, fitKey }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const [g, setG] = useState<typeof google.maps | null>(null);
   const map = useRef<google.maps.Map | null>(null);
@@ -35,6 +54,9 @@ export function GoogleRouteMap({ apiKey, height, origin, destination, route, pic
   const lines = useRef<google.maps.Polyline[]>([]);
   const pickRef = useRef({ picking, onPick });
   pickRef.current = { picking, onPick };
+  const frameCb = useRef({ onFrameMove, onFrameResize });
+  frameCb.current = { onFrameMove, onFrameResize };
+  const frameObjs = useRef<{ mask?: google.maps.Polygon; box?: google.maps.Polygon; handles: google.maps.Marker[] }>({ handles: [] });
 
   // Carrega a API e cria o mapa
   useEffect(() => {
@@ -98,8 +120,14 @@ export function GoogleRouteMap({ apiKey, height, origin, destination, route, pic
         }));
       }
     }
-    // Enquadra o que existe: rota inteira, ou A e B, ou só o destino
-    const pts = route ? [...route.geometry, route.origin.point, route.destination.point] : [origin, destination].filter(Boolean) as LngLat[];
+    fitView();
+  }, [g, route?.computedAt, route ? '' : `${origin?.join(',')}|${destination?.join(',')}`, fitKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Enquadra o que existe: rota inteira e quadro da folha, ou A e B, ou só o destino. */
+  function fitView() {
+    if (!g || !map.current) return;
+    const m = map.current;
+    const pts = [...(route ? [...route.geometry, route.origin.point, route.destination.point] : [origin, destination].filter(Boolean) as LngLat[]), ...(frame ?? [])];
     if (pts.length > 1) {
       const b = new g.LatLngBounds();
       pts.forEach((p) => b.extend(ll(p)));
@@ -108,7 +136,68 @@ export function GoogleRouteMap({ apiKey, height, origin, destination, route, pic
       m.setCenter(ll(pts[0]));
       m.setZoom(14);
     }
-  }, [g, route?.computedAt, route ? '' : `${origin?.join(',')}|${destination?.join(',')}`]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
+
+  // Quadro da folha: máscara escurecendo o que fica fora, contorno arrastável e alças nos cantos
+  useEffect(() => {
+    if (!g || !map.current) return;
+    const m = map.current;
+    const o = frameObjs.current;
+    if (!frame) {
+      o.mask?.setMap(null); o.box?.setMap(null); o.handles.forEach((h) => h.setMap(null));
+      frameObjs.current = { handles: [] };
+      return;
+    }
+    const corners = frame.map(ll);
+    const draw = (c: google.maps.LatLngLiteral[]) => {
+      o.mask?.setPaths([WORLD, [...c].reverse()]);
+      o.box?.setPath(c);
+      o.handles.forEach((h, i) => h.setPosition(c[i]));
+    };
+    if (!o.box) {
+      o.mask = new g.Polygon({ map: m, paths: [WORLD, [...corners].reverse()], strokeOpacity: 0, fillColor: '#1f2933', fillOpacity: 0.3, clickable: false, zIndex: 0 });
+      o.box = new g.Polygon({ map: m, paths: corners, strokeColor: FRAME_COLOR, strokeWeight: 2.5, fillColor: '#ffffff', fillOpacity: 0.01, draggable: !!frameCb.current.onFrameMove, zIndex: 3 });
+      o.box.addListener('click', (e: google.maps.MapMouseEvent) => {
+        if (e.latLng && pickRef.current.picking) pickRef.current.onPick([e.latLng.lng(), e.latLng.lat()]);
+      });
+      o.box.addListener('drag', () => {
+        const c = o.box!.getPath().getArray().map((p) => p.toJSON());
+        o.mask?.setPaths([WORLD, [...c].reverse()]);
+        o.handles.forEach((h, i) => h.setPosition(c[i]));
+      });
+      o.box.addListener('dragend', () => {
+        const c = middle(o.box!.getPath().getArray().map((p) => p.toJSON()));
+        frameCb.current.onFrameMove?.([c.lng, c.lat]);
+      });
+      o.handles = corners.map((c, i) => {
+        const h = new g.Marker({
+          map: m, position: c, draggable: true, zIndex: 30, cursor: 'nwse-resize', title: 'Arraste para aumentar ou diminuir a área (muda a escala)',
+          icon: { path: g.SymbolPath.CIRCLE, scale: 7, fillColor: '#ffffff', fillOpacity: 1, strokeColor: FRAME_COLOR, strokeWeight: 2.5 },
+        });
+        let base: google.maps.LatLngLiteral[] = [];
+        const factor = (e: google.maps.MapMouseEvent) => {
+          const mid = middle(base);
+          return e.latLng ? Math.min(20, Math.max(0.05, meters(mid, e.latLng.toJSON()) / Math.max(1, meters(mid, base[i])))) : 1;
+        };
+        h.addListener('dragstart', () => { base = o.box!.getPath().getArray().map((p) => p.toJSON()); });
+        h.addListener('drag', (e: google.maps.MapMouseEvent) => {
+          const c = scaled(base, factor(e));
+          o.mask?.setPaths([WORLD, [...c].reverse()]);
+          o.box?.setPath(c);
+          o.handles.forEach((x, j) => { if (j !== i) x.setPosition(c[j]); });
+        });
+        h.addListener('dragend', (e: google.maps.MapMouseEvent) => {
+          const k = factor(e);
+          if (frameCb.current.onFrameResize) frameCb.current.onFrameResize(k);
+          else draw(base);
+        });
+        return h;
+      });
+    } else {
+      draw(corners);
+    }
+    o.box?.setOptions({ draggable: !!onFrameMove && !picking });
+  }, [g, frame?.map((c) => c.join(',')).join(';'), picking]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Etapa do roteiro em destaque
   useEffect(() => {

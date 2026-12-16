@@ -2,7 +2,7 @@ import { ActionIcon, Alert, Anchor, Autocomplete, Badge, Box, Button, Card, Grid
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconCurrentLocation, IconExternalLink, IconMapPin, IconPointer, IconRoute, IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api/client';
 import type { RouteData } from '../../api/types';
 import { reverseGeocode } from '../../lib/geocode';
@@ -24,6 +24,10 @@ interface Props {
   route: RouteData | null;
   routing: boolean;
   routeError: string | null;
+  /** Barra de folha e escala (a mesma do enquadramento). */
+  framing?: ReactNode;
+  /** Quadro da folha no mapa: arrastar move a área; arrastar um canto muda a escala. */
+  frame?: { corners: LngLat[] | null; onMove: (center: LngLat) => void; onResize: (factor: number) => void; fitKey: string };
 }
 
 const MAP_H = 440;
@@ -33,7 +37,7 @@ const optionValue = (o: PlaceOption) => `${o.label}${o.detail ? ` — ${o.detail
  * Percurso como num app de transporte: digite a partida, use a localização do aparelho ou toque no mapa;
  * o destino é o empreendimento. A rota aparece no mapa (Google Maps quando configurado) com o roteiro numerado.
  */
-export function RoutePlanner({ destination, destinationNote, origin, onOrigin, route, routing, routeError }: Props) {
+export function RoutePlanner({ destination, destinationNote, origin, onOrigin, route, routing, routeError, framing, frame }: Props) {
   const config = useQuery({
     queryKey: ['maps-config'],
     queryFn: () => api.get<{ browserKey: string | null; server: boolean }>('/maps/config'),
@@ -121,11 +125,11 @@ export function RoutePlanner({ destination, destinationNote, origin, onOrigin, r
     : options.length && issue ? `Google Maps indisponível (${issue}). Sugestões do OpenStreetMap.` : undefined;
 
   return (
-    <Card withBorder padding="md" data-testid="route-planner">
+    <Card withBorder padding="md" data-testid="route-planner" id="route-planner" style={{ scrollMarginTop: 16 }}>
       <Group justify="space-between" mb="xs">
         <div>
-          <Title order={5}>Percurso</Title>
-          <Text fz="xs" c="dimmed">Digite a partida, use a sua localização ou toque no mapa. O destino é o empreendimento.</Text>
+          <Title order={5}>Percurso e enquadramento</Title>
+          <Text fz="xs" c="dimmed">Informe a partida (busca, sua localização ou toque no mapa); o destino é o empreendimento. Depois, ajuste o quadro laranja: arraste para mover, puxe um canto para mudar a escala.</Text>
         </div>
         {origin && destination && (
           <Anchor href={googleDirectionsUrl(origin.point, destination.point)} target="_blank" rel="noopener noreferrer" fz="sm">
@@ -135,7 +139,7 @@ export function RoutePlanner({ destination, destinationNote, origin, onOrigin, r
       </Group>
 
       <Grid gutter="md">
-        <Grid.Col span={{ base: 12, md: 5 }}>
+        <Grid.Col span={{ base: 12, md: 4 }}>
           <Stack gap="xs">
             <Autocomplete
               label="Partida (A)" withAsterisk
@@ -203,7 +207,8 @@ export function RoutePlanner({ destination, destinationNote, origin, onOrigin, r
           </Stack>
         </Grid.Col>
 
-        <Grid.Col span={{ base: 12, md: 7 }}>
+        <Grid.Col span={{ base: 12, md: 8 }}>
+          {framing}
           {mapPicks && (
             <Text fz="xs" c="blue" mb={4}>{origin ? 'Toque no mapa para mudar a partida.' : 'Toque no mapa para marcar a partida (A).'} Depois é possível arrastar o A.</Text>
           )}
@@ -220,13 +225,19 @@ export function RoutePlanner({ destination, destinationNote, origin, onOrigin, r
               onPick={(p) => void pointOrigin(p)}
               focus={focus}
               onFail={setGoogleFailed}
+              frame={frame?.corners ?? null}
+              onFrameMove={frame?.onMove}
+              onFrameResize={frame?.onResize}
+              fitKey={frame?.fitKey}
             />
           ) : (
             <>
               <PlantFrameMap
                 height={MAP_H}
                 basemap="streets"
-                frame={null}
+                frame={frame?.corners ?? null}
+                onFrameMove={frame?.onMove}
+                onFrameResize={frame?.onResize}
                 polygons={[]}
                 lines={route ? [
                   { id: 'route', coordinates: route.geometry, color: ROUTE_COLOR, width: 4 },
@@ -238,7 +249,7 @@ export function RoutePlanner({ destination, destinationNote, origin, onOrigin, r
                   ...(focus ? [{ id: 'focus', point: focus.point, text: String(Number(focus.key) + 1), color: '#f59f00' }] : []),
                 ]}
                 onPick={mapPicks ? (p) => void pointOrigin(p) : undefined}
-                fitKey={`${route?.computedAt ?? ''}|${origin ? 'a' : ''}|${destination?.point.join(',')}`}
+                fitKey={`${frame?.fitKey ?? ''}|${route?.computedAt ?? ''}|${origin ? 'a' : ''}|${destination?.point.join(',')}`}
                 maxZoom={route || origin ? 17 : 14}
               />
               {googleFailed && <Text fz="xs" c="orange" mt={4}>{googleFailed} Mostrando o mapa OpenStreetMap.</Text>}

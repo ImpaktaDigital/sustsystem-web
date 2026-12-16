@@ -92,7 +92,7 @@ async function mockGoogle(page: Page) {
 async function mockGoogleMap(page: Page) {
   await page.route(/\/api\/v1\/maps\/config$/, (route) => route.fulfill({ json: { browserKey: 'chave-de-teste', server: true } }));
   await page.route('https://maps.googleapis.com/maps/api/js**', (route) => route.fulfill({ contentType: 'text/javascript', body: `
-    window.__gm = { markers: [], polylines: [], click: null, pan: null };
+    window.__gm = { markers: [], polylines: [], polygons: [], click: null, pan: null };
     const reg = (list, x) => window.__gm[list].push(x);
     const unreg = (list, x) => { window.__gm[list] = window.__gm[list].filter((y) => y !== x); };
     window.google = { maps: {
@@ -103,6 +103,9 @@ async function mockGoogleMap(page: Page) {
       Marker: class { constructor(o) { this.o = o; this.l = {}; reg('markers', this); }
         setMap(m) { if (!m) unreg('markers', this); } setPosition(p) { this.o.position = p; } addListener(ev, fn) { this.l[ev] = fn; } },
       Polyline: class { constructor() { reg('polylines', this); } setMap(m) { if (!m) unreg('polylines', this); } },
+      Polygon: class { constructor(o) { this.o = o; this.l = {}; this.path = o.paths; reg('polygons', this); }
+        setMap(m) { if (!m) unreg('polygons', this); } setPaths(p) { this.path = p; } setPath(p) { this.path = p; } setOptions(o) { Object.assign(this.o, o); }
+        getPath() { return { getArray: () => this.path.map((p) => ({ toJSON: () => p })) }; } addListener(ev, fn) { this.l[ev] = fn; } },
       LatLngBounds: class { extend() {} },
     } };
     window[new URL(document.currentScript.src).searchParams.get('callback')]();
@@ -115,6 +118,23 @@ async function mockGoogleMap(page: Page) {
     lines: () => page.evaluate(() => (window as unknown as { __gm: { polylines: unknown[] } }).__gm.polylines.length),
     click: (lat: number, lng: number) => page.evaluate(([la, ln]) => (window as unknown as { __gm: { click: (e: unknown) => void } }).__gm.click({ latLng: { lat: () => la, lng: () => ln } }), [lat, lng]),
     pan: () => page.evaluate(() => (window as unknown as { __gm: { pan: unknown } }).__gm.pan),
+    /** Quadro da folha: contorno arrastável e alças dos cantos. */
+    frame: () => page.evaluate(() => {
+      const gm = (window as unknown as { __gm: { polygons: Array<{ o: { draggable?: boolean } }>; markers: Array<{ o: { draggable?: boolean; label?: unknown } }> } }).__gm;
+      return { boxes: gm.polygons.filter((p) => p.o.draggable !== undefined).length, handles: gm.markers.filter((m) => m.o.draggable && !m.o.label).length };
+    }),
+    /** Puxa a alça do canto 2 para fora (fator > 1) ou para dentro (< 1). */
+    resize: (factor: number) => page.evaluate((k) => {
+      type LL = { lat: number; lng: number };
+      const gm = (window as unknown as { __gm: { polygons: Array<{ o: { draggable?: boolean }; path: LL[] }>; markers: Array<{ o: { draggable?: boolean; label?: unknown }; l: Record<string, (e?: unknown) => void> }> } }).__gm;
+      const box = gm.polygons.find((p) => p.o.draggable !== undefined)!;
+      const c = box.path;
+      const mid = { lat: (c[0].lat + c[2].lat) / 2, lng: (c[0].lng + c[2].lng) / 2 };
+      const to = { lat: mid.lat + (c[2].lat - mid.lat) * k, lng: mid.lng + (c[2].lng - mid.lng) * k };
+      const h = gm.markers.filter((m) => m.o.draggable && !m.o.label)[2];
+      h.l.dragstart();
+      h.l.dragend({ latLng: { toJSON: () => to } });
+    }, factor),
   };
 }
 
@@ -189,6 +209,7 @@ test('engenheira posiciona elemento, gera prévia e emite planta de delimitaçã
   // Arrastar a moldura reposiciona a planta (o centro deixa de ser o automático)
   const reset = page.getByRole('button', { name: 'Ajustar automaticamente' });
   await expect(reset).toBeDisabled();
+  await page.getByTestId('plant-frame-map').scrollIntoViewIfNeeded(); // fica abaixo da prévia
   await page.waitForTimeout(1500); // mapa enquadrado
   const fm = (await page.getByTestId('plant-frame-map').boundingBox())!;
   await page.mouse.move(fm.x + fm.width / 2, fm.y + fm.height / 2);
@@ -283,6 +304,17 @@ test('gestor emite planta de percurso com roteiro e configura símbolo', async (
   await expect.poll(gm.labels).toEqual(['A', 'B']);
   expect(await gm.lines()).toBeGreaterThanOrEqual(2);
   await expect(page.getByRole('link', { name: 'Conferir no Google Maps' })).toHaveAttribute('href', /google\.com\/maps\/dir\/\?api=1&origin=-23\.4655%2C-46\.5322/);
+  // Quadro da folha no mesmo mapa: puxar um canto para fora aumenta a área (escala maior)
+  await expect.poll(gm.frame).toEqual({ boxes: 1, handles: 4 });
+  const scaleBox = page.getByRole('textbox', { name: 'Escala' });
+  await expect(scaleBox).toHaveValue(/^Automática \(1:/);
+  const autoScale = Number((await scaleBox.inputValue()).match(/1:([\d.]+)/)![1].replace(/\./g, ''));
+  await gm.resize(2.2);
+  await expect(scaleBox).not.toHaveValue(/^Automática/);
+  expect(Number((await scaleBox.inputValue()).replace('1:', '').replace(/\./g, ''))).toBeGreaterThan(autoScale);
+  await expect(page.getByTestId('frame-status')).toContainText('Sobra espaço');
+  await page.getByRole('button', { name: 'Ajustar automaticamente' }).click();
+  await expect(scaleBox).toHaveValue(/^Automática/);
   // Roteiro numerado: clicar numa etapa leva o mapa até ela
   await page.getByTestId('route-steps').getByRole('button').nth(1).click();
   await expect.poll(gm.pan).not.toBeNull();
