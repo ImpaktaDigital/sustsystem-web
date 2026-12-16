@@ -1,5 +1,5 @@
 import { clip, degrees, endPath, PDFDocument, PDFFont, PDFImage, PDFPage, popGraphicsState, pushGraphicsState, rectangle, rgb, StandardFonts, type RGB } from 'pdf-lib';
-import type { LineStyle, PlantKind, ReliefOptions, PlantSnapshotArea, PlantSnapshotElement, PlantSnapshotLine, SideLabels } from '../api/types';
+import type { LineStyle, PlantKind, ReliefOptions, PlantSnapshotArea, PlantSnapshotElement, PlantSnapshotLine, RouteData, SideLabels } from '../api/types';
 import { dashPattern } from '../lib/lineStyles';
 import { formatHa, segment, type LngLat } from '../lib/geodesy';
 import { fromUtm, toDms, toUtm } from '../lib/crs';
@@ -8,6 +8,7 @@ import { formatAzimuth } from '../pages/editor/VertexTable';
 import { frameOf, niceInterval, paperProjection, type Frame, type SheetSize } from './layout';
 import { loadPlantLogo } from './logo';
 import { renderBasemap } from './renderMap';
+import { formatDistance, formatDuration, lastMileM, mainRoads } from '../lib/routing';
 import { autoInterval, contours, fetchElevationGrid, HYPSO_RAMP, RELIEF_SOURCE, reliefOfAreas, simplify, type AreaRelief, type Contour } from './relief';
 
 /** Tudo o que é necessário para montar a planta (vem do gerador ou de uma revisão emitida). */
@@ -41,6 +42,8 @@ export interface PlantSpec {
   lines: PlantSnapshotLine[];
   /** Planta de relevo: curvas de nível e cores por altitude. */
   relief?: ReliefOptions;
+  /** Planta de percurso: trajeto e roteiro guiado. */
+  route?: RouteData;
   /** Prévia (não emitida): marca d'água e "PRÉVIA" no campo de revisão. */
   draft: boolean;
 }
@@ -202,7 +205,8 @@ export class Canvas {
 
 export interface Table {
   title: string;
-  columns: Array<{ label: string; width: number; align?: 'left' | 'right' | 'center' }>;
+  /** `wrap`: o texto da coluna quebra em várias linhas (a linha do quadro cresce) em vez de ser cortado com reticências. */
+  columns: Array<{ label: string; width: number; align?: 'left' | 'right' | 'center'; wrap?: boolean }>;
   rows: string[][];
 }
 
@@ -211,10 +215,25 @@ const HEADER_H = 4.2;
 const TITLE_H = 5;
 
 export const tableHeight = (t: Table, rows = t.rows.length) => TITLE_H + HEADER_H + rows * ROW_H + 1;
+/** Título + cabeçalho + respiro final de um quadro (sem as linhas). */
+export const TABLE_CHROME_H = TITLE_H + HEADER_H + 1;
+const wrapLineH = (fs: number) => (fs / PT) * 1.18;
+
+/** Altura de cada linha do quadro na largura dada (linhas com colunas que quebram texto ficam mais altas). */
+export function rowHeights(c: Canvas, t: Table, width: number, fs = 6, rows = t.rows) {
+  const total = t.columns.reduce((s, col) => s + col.width, 0);
+  const k = width / total;
+  if (!t.columns.some((col) => col.wrap)) return rows.map(() => ROW_H);
+  return rows.map((row) => {
+    const n = Math.max(1, ...t.columns.map((col, j) => (col.wrap ? c.wrap(row[j] ?? '', fs, col.width * k - 1.6).length : 1)));
+    return ROW_H + (n - 1) * wrapLineH(fs);
+  });
+}
 
 export function drawTable(c: Canvas, t: Table, x: number, y: number, width: number, rows = t.rows, fs = 6) {
   const total = t.columns.reduce((s, col) => s + col.width, 0);
   const k = width / total;
+  const heights = rowHeights(c, t, width, fs, rows);
   c.text(t.title, x, y + 0.6, fs + 1, { bold: true, maxWidth: width });
   let cy = y + TITLE_H;
   c.rect(x, cy, width, HEADER_H, { fill: rgb(0.93, 0.93, 0.93), stroke: LINE, width: 0.15 });
@@ -226,14 +245,17 @@ export function drawTable(c: Canvas, t: Table, x: number, y: number, width: numb
   }
   cy += HEADER_H;
   rows.forEach((row, i) => {
-    if (i % 2 === 1) c.rect(x, cy, width, ROW_H, { fill: rgb(0.975, 0.975, 0.975) });
+    const h = heights[i];
+    if (i % 2 === 1) c.rect(x, cy, width, h, { fill: rgb(0.975, 0.975, 0.975) });
     let rx = x;
     t.columns.forEach((col, j) => {
       const w = col.width * k;
-      c.text(row[j] ?? '', col.align === 'right' ? rx + w - 0.8 : col.align === 'center' ? rx + w / 2 : rx + 0.8, cy + 0.9, fs, { align: col.align, maxWidth: w - 1 });
+      const tx = col.align === 'right' ? rx + w - 0.8 : col.align === 'center' ? rx + w / 2 : rx + 0.8;
+      if (col.wrap) c.wrap(row[j] ?? '', fs, w - 1.6).forEach((part, n) => c.text(part, tx, cy + 0.9 + n * wrapLineH(fs), fs, { align: col.align }));
+      else c.text(row[j] ?? '', tx, cy + 0.9, fs, { align: col.align, maxWidth: w - 1 });
       rx += w;
     });
-    cy += ROW_H;
+    cy += h;
   });
   c.rect(x, y + TITLE_H, width, cy - y - TITLE_H, { stroke: LINE, width: 0.15 });
   return cy - y + 1;
@@ -277,8 +299,11 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
   spec = { ...spec, basemap: background.basemap };
   let inset: Uint8Array | null = null;
   const insetSize = { w: frame.side.w - 4, h: (frame.side.w - 4) * 0.62 };
-  const point = spec.enterprise.latitude != null && spec.enterprise.longitude != null ? ([spec.enterprise.longitude, spec.enterprise.latitude] as LngLat) : spec.center;
-  if (spec.kind === 'LOCATION') {
+  const route = spec.kind === 'ROUTE' ? spec.route ?? null : null;
+  const hasPoint = (spec.enterprise.latitude != null && spec.enterprise.longitude != null) || !!route;
+  const point = route ? route.destination.point : spec.enterprise.latitude != null && spec.enterprise.longitude != null ? ([spec.enterprise.longitude, spec.enterprise.latitude] as LngLat) : spec.center;
+  const situation = spec.kind === 'LOCATION' || spec.kind === 'ROUTE';
+  if (situation) {
     onProgress?.('Carregando o mapa de situação…');
     const insetProj = paperProjection(point, 4_000_000, { x: 0, y: 0, w: insetSize.w, h: insetSize.h });
     inset = (await renderBasemap({ center: point, zoom: insetProj.zoomForDpi(150), widthMm: insetSize.w, heightMm: insetSize.h, dpi: 150, basemap: 'streets' })).jpeg;
@@ -326,7 +351,25 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
     };
   });
 
-  // Distribui os quadros de vértices: o que couber na coluna lateral da folha 1, o resto em folhas adicionais
+  // Percurso: síntese e roteiro de acesso (etapas numeradas como no mapa)
+  const routeTable: Table | null = route ? {
+    title: 'QUADRO DO PERCURSO',
+    columns: [{ label: 'Item', width: 26 }, { label: 'Descrição', width: 74, wrap: true }],
+    rows: [
+      ['Partida (A)', route.origin.label],
+      ['Destino (B)', spec.enterprise.name],
+      ['Distância', `${formatDistance(route.distanceM)} (por vias mapeadas)`],
+      ['Tempo estimado', `${formatDuration(route.durationS)} de carro, sem trânsito`],
+      ...(mainRoads(route, 3).length ? [['Vias principais', mainRoads(route, 3).map((r) => r.name).join('; ')]] : []),
+    ],
+  } : null;
+  const stepsTable: Table | null = route ? {
+    title: 'ROTEIRO DE ACESSO',
+    columns: [{ label: 'Nº', width: 8, align: 'center' }, { label: 'Instrução', width: 70, wrap: true }, { label: 'Distância', width: 18, align: 'right' }],
+    rows: route.steps.map((st, i) => [String(i + 1), st.instruction, st.distanceM > 0 ? formatDistance(st.distanceM) : '—']),
+  } : null;
+
+  // Distribui os quadros de vértices e o roteiro: o que couber na coluna lateral da folha 1, o resto em folhas adicionais
   const carimboH = CARIMBO_H[spec.sheetSize];
   const sideTop = frame.side.y + 3;
   const legendH = legendHeight(spec, areas) + (relief ? reliefLegendHeight(relief) : 0);
@@ -334,44 +377,60 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
   // Altura das notas pelas linhas já quebradas na largura da coluna (notas longas ocupam mais de uma linha)
   const measure = new Canvas(null as unknown as PDFPage, frame, font, bold);
   const notesH = 5 + notesLines.reduce((n, l) => n + measure.wrap(l, fsBase - 1, frame.side.w - 4).length, 0) * 3.2 + 2;
-  const insetH = spec.kind === 'LOCATION' ? insetSize.h + 8 : 0;
-  const coordsH = spec.kind === 'LOCATION' && spec.enterprise.latitude != null ? 22 : 0;
+  const insetH = situation ? insetSize.h + 8 : 0;
+  const coordsH = situation && hasPoint ? 22 : 0;
+  const tfs = fsBase - 0.5;
+  const sw0 = frame.side.w - 4;
+  const fullH = (t: Table) => TABLE_CHROME_H + rowHeights(measure, t, sw0, tfs).reduce((a, b) => a + b, 0);
   const areasTableH = areas.length ? tableHeight(areasTable) + 2 : 0;
   const reliefTableH = areaReliefs.length ? tableHeight(reliefTable) + 2 : 0;
-  let available = frame.side.h - 3 - legendH - areasTableH - reliefTableH - notesH - insetH - coordsH - carimboH - 4;
+  const routeTableH = routeTable ? fullH(routeTable) + 2 : 0;
+  let available = frame.side.h - 3 - legendH - areasTableH - reliefTableH - routeTableH - notesH - insetH - coordsH - carimboH - 4;
   const sideTables: Array<{ table: Table; rows: string[][] }> = [];
   const overflow: Array<{ table: Table; rows: string[][] }> = [];
-  for (const t of vertexTables) {
-    const fitRows = Math.floor((available - TITLE_H - HEADER_H - 3) / ROW_H);
-    if (!overflow.length && fitRows >= t.rows.length) {
+  const flowTables: Array<{ table: Table; split: boolean }> = [...vertexTables.map((table) => ({ table, split: false })), ...(stepsTable ? [{ table: stepsTable, split: true }] : [])];
+  for (const { table: t, split } of flowTables) {
+    const hs = rowHeights(measure, t, sw0, tfs);
+    // Quantas linhas cabem no espaço que resta na coluna lateral
+    let fit = 0;
+    for (let acc = TABLE_CHROME_H + 2; fit < hs.length && acc + hs[fit] <= available; fit++) acc += hs[fit];
+    if (!overflow.length && fit === t.rows.length) {
       sideTables.push({ table: t, rows: t.rows });
-      available -= tableHeight(t) + 2;
+      available -= fullH(t) + 2;
+    } else if (!overflow.length && split && fit >= 4) {
+      // Roteiro longo: começa na coluna lateral e continua nas folhas seguintes
+      sideTables.push({ table: t, rows: t.rows.slice(0, fit) });
+      available = 0;
+      overflow.push({ table: { ...t, title: `${t.title} (continuação)` }, rows: t.rows.slice(fit) });
     } else overflow.push({ table: t, rows: t.rows });
   }
 
   // Páginas adicionais: colunas de quadros na área do mapa
+  const colW = 98;
   const extraPages: Array<Array<{ table: Table; rows: string[][]; x: number; y: number }>> = [];
   if (overflow.length) {
-    const colW = 98;
     const cols = Math.max(1, Math.floor((frame.map.w - 6) / (colW + 4)));
-    const colH = frame.map.h - 8;
+    const top = frame.map.y + 4;
+    const bottom = frame.map.y + frame.map.h - 4;
     let page: Array<{ table: Table; rows: string[][]; x: number; y: number }> = [];
     let col = 0;
-    let y = frame.map.y + 4;
-    for (const { table } of overflow) {
-      let remaining = table.rows;
-      while (remaining.length) {
-        let fit = Math.floor((frame.map.y + 4 + colH - y - TITLE_H - HEADER_H - 2) / ROW_H);
-        if (fit < 3) {
+    let y = top;
+    for (const { table, rows } of overflow) {
+      const hs = rowHeights(measure, table, colW, tfs, rows);
+      let start = 0;
+      while (start < rows.length) {
+        let fit = 0;
+        for (let acc = y + TABLE_CHROME_H + 1; start + fit < rows.length && acc + hs[start + fit] <= bottom; fit++) acc += hs[start + fit];
+        if (fit < Math.min(3, rows.length - start)) {
           col += 1;
-          y = frame.map.y + 4;
+          y = top;
           if (col >= cols) { extraPages.push(page); page = []; col = 0; }
-          fit = Math.floor((colH - TITLE_H - HEADER_H - 2) / ROW_H);
+          continue;
         }
-        const chunk = remaining.slice(0, fit);
-        page.push({ table: { ...table, title: remaining === table.rows ? table.title : `${table.title} (continuação)` }, rows: chunk, x: frame.map.x + 3 + col * (colW + 4), y });
-        y += tableHeight(table, chunk.length) + 3;
-        remaining = remaining.slice(fit);
+        const chunk = rows.slice(start, start + fit);
+        page.push({ table: { ...table, title: start === 0 ? table.title : table.title.endsWith('(continuação)') ? table.title : `${table.title} (continuação)` }, rows: chunk, x: frame.map.x + 3 + col * (colW + 4), y });
+        y += TABLE_CHROME_H + hs.slice(start, start + fit).reduce((a, b) => a + b, 0) + 3;
+        start += fit;
       }
     }
     if (page.length) extraPages.push(page);
@@ -453,6 +512,8 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
         c.alignedLabel(text, (x1 + x2) / 2 + Math.sin(rad) * off, (y1 + y2) / 2 - Math.cos(rad) * off, angle, fsBase - 1);
       }
     }
+    // Percurso: contorno branco + traço azul; trecho final sem via mapeada tracejado; manobras numeradas como no roteiro
+    if (route) drawRoute(c, route, proj, fsBase);
     // Elementos pontuais
     const symMm = spec.sheetSize === 'A4' ? 4 : spec.sheetSize === 'A3' ? 4.5 : 5.5;
     for (const e of spec.elements) {
@@ -461,6 +522,13 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
       c.label(e.name, x + symMm * 0.65, y - 1, fsBase - 1, { bold: true });
     }
     // Ponto do empreendimento (planta de localização)
+    if (route) {
+      const [ax, ay] = proj.project(route.origin.point);
+      const [bx, by] = proj.project(point);
+      drawPin(c, ax, ay, 'A', ROUTE_START, fsBase);
+      drawPin(c, bx, by, 'B', ROUTE_END, fsBase);
+      c.label(spec.enterprise.name, bx + 3.6, by - 1.2, fsBase, { bold: true });
+    }
     if (spec.kind === 'LOCATION' && spec.enterprise.latitude != null) {
       const [x, y] = proj.project(point);
       c.path(`M ${x - 1.8} ${y} A 1.8 1.8 0 1 0 ${x + 1.8} ${y} A 1.8 1.8 0 1 0 ${x - 1.8} ${y} Z`, { fill: rgb(0.86, 0.15, 0.15), stroke: WHITE, width: 0.45 });
@@ -487,12 +555,13 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
   if (relief) y = drawReliefLegend(c, relief, sx, y, sw, fsBase) + 2;
   if (areas.length) y += drawTable(c, areasTable, sx, y, sw, areasTable.rows, fsBase - 0.5) + 2;
   if (areaReliefs.length) y += drawTable(c, reliefTable, sx, y, sw, reliefTable.rows, fsBase - 0.5) + 2;
+  if (routeTable) y += drawTable(c, routeTable, sx, y, sw, routeTable.rows, tfs) + 2;
   for (const { table, rows } of sideTables) y += drawTable(c, table, sx, y, sw, rows, fsBase - 0.5) + 2;
   if (overflow.length) {
-    c.text(`Quadro(s) de vértices na(s) folha(s) 2${totalSheets > 2 ? ` a ${totalSheets}` : ''}.`, sx, y, fsBase - 0.5, { color: GRAY });
+    c.text(`${!route ? 'Quadro(s) de vértices' : sideTables.some((t) => t.table === stepsTable) ? 'Continuação do roteiro' : 'Roteiro de acesso'} na(s) folha(s) 2${totalSheets > 2 ? ` a ${totalSheets}` : ''}.`, sx, y, fsBase - 0.5, { color: GRAY });
     y += 4;
   }
-  if (spec.kind === 'LOCATION' && spec.enterprise.latitude != null) y = drawPointCoords(c, spec, point, sx, y, sw, fsBase) + 2;
+  if (situation && hasPoint) y = drawPointCoords(c, spec, point, sx, y, sw, fsBase) + 2;
 
   // Notas, situação e carimbo ficam ancorados no rodapé da coluna
   const carimboY = frame.side.y + frame.side.h - carimboH;
@@ -515,7 +584,7 @@ export async function buildPlantPdf(spec: PlantSpec, onProgress?: (msg: string) 
   extraPages.forEach((items, i) => {
     const p = doc.addPage([frame.width * PT, frame.height * PT]);
     const cc = new Canvas(p, frame, font, bold);
-    for (const it of items) drawTable(cc, it.table, it.x, it.y, 98, it.rows, fsBase - 0.5);
+    for (const it of items) drawTable(cc, it.table, it.x, it.y, colW, it.rows, tfs);
     cc.line(frame.side.x, frame.side.y, frame.side.x, frame.side.y + frame.side.h, { width: 0.35 });
     drawNotes(cc, notesLines, sx, frame.side.y + frame.side.h - carimboH - notesH, sw, fsBase);
     drawCarimbo(cc, spec, frame, frame.side.y + frame.side.h - carimboH, carimboH, i + 2, totalSheets, fsBase, logoImage);
@@ -577,7 +646,9 @@ function legendItems(spec: PlantSpec, areas: PlantSnapshotArea[]) {
 
 function legendHeight(spec: PlantSpec, areas: PlantSnapshotArea[]) {
   const { types, elements, lines } = legendItems(spec, areas);
-  const extra = (spec.kind === 'LOCATION' ? 1 : 0) + (spec.kind === 'DELIMITATION' && areas.some((a) => a.vertexTable) ? 1 : 0);
+  const route = spec.kind === 'ROUTE' ? spec.route : undefined;
+  const extra = (spec.kind === 'LOCATION' ? 1 : 0) + (spec.kind === 'DELIMITATION' && areas.some((a) => a.vertexTable) ? 1 : 0)
+    + (route ? 4 + (lastMileM(route) > 20 ? 1 : 0) : 0);
   return 6 + (types.length + elements.length + lines.length + extra) * 4.2 + 1;
 }
 
@@ -605,6 +676,26 @@ function drawLegend(c: Canvas, spec: PlantSpec, areas: PlantSnapshotArea[], x: n
   if (spec.kind === 'DELIMITATION' && areas.some((a) => a.vertexTable)) {
     c.path(`M ${x + 2.4} ${cy + 1.3} A 0.7 0.7 0 1 0 ${x + 3.8} ${cy + 1.3} A 0.7 0.7 0 1 0 ${x + 2.4} ${cy + 1.3} Z`, { fill: WHITE, stroke: BLACK, width: 0.3 });
     c.text('Vértice (ver quadro de vértices)', x + 8, cy + 0.3, fs, { maxWidth: w - 8 });
+    cy += 4.2;
+  }
+  if (spec.kind === 'ROUTE' && spec.route) {
+    c.path(`M ${x} ${cy + 1.3} L ${x + 6} ${cy + 1.3}`, { stroke: WHITE, width: 1.5 });
+    c.path(`M ${x} ${cy + 1.3} L ${x + 6} ${cy + 1.3}`, { stroke: ROUTE_BLUE, width: 0.9 });
+    c.text('Percurso de acesso (vias mapeadas)', x + 8, cy + 0.3, fs, { maxWidth: w - 8 });
+    cy += 4.2;
+    if (lastMileM(spec.route) > 20) {
+      c.path(`M ${x} ${cy + 1.3} L ${x + 6} ${cy + 1.3}`, { stroke: ROUTE_BLUE, width: 0.5, dash: [1.2, 0.8] });
+      c.text('Trecho final sem via mapeada (confirmar)', x + 8, cy + 0.3, fs, { maxWidth: w - 8 });
+      cy += 4.2;
+    }
+    drawPin(c, x + 3, cy + 1.3, 'A', ROUTE_START, fs, 1.5);
+    c.text('Partida', x + 8, cy + 0.3, fs, { maxWidth: w - 8 });
+    cy += 4.2;
+    drawPin(c, x + 3, cy + 1.3, 'B', ROUTE_END, fs, 1.5);
+    c.text('Destino: empreendimento', x + 8, cy + 0.3, fs, { maxWidth: w - 8 });
+    cy += 4.2;
+    drawStepMark(c, x + 3, cy + 1.3, '3', fs);
+    c.text('Manobra (nº do roteiro de acesso)', x + 8, cy + 0.3, fs, { maxWidth: w - 8 });
     cy += 4.2;
   }
   if (spec.kind === 'LOCATION') {
@@ -636,6 +727,10 @@ function notes(spec: PlantSpec, areas: PlantSnapshotArea[], relief: ReliefInfo |
       ? `Curvas de nível com equidistância de ${nf(relief.interval, 0)} m (mestras a cada ${nf(relief.interval * 5, 0)} m), altitudes ortométricas aproximadas (geoide EGM96). ${RELIEF_SOURCE}. Referência viária: © colaboradores do OpenStreetMap.`
       : `Imagem de fundo: ${spec.basemap === 'satellite' ? 'Esri World Imagery (data de captura variável)' : '© colaboradores do OpenStreetMap'}.`,
     ...(relief ? ['Declividade pelo método de Horn e classes de relevo da EMBRAPA. Detalhamento no relatório técnico de caracterização do relevo.'] : []),
+    ...(spec.kind === 'ROUTE' && spec.route
+      ? [`Percurso calculado em ${formatDate(spec.route.computedAt.slice(0, 10))} por ${spec.route.provider}; distâncias e tempos estimados, sem trânsito. Condições das vias a confirmar antes do deslocamento. Detalhamento no relatório de localização e acesso.`]
+      : []),
+    ...(spec.kind === 'DELIMITATION' && areas.some((a) => a.vertexTable) ? ['Descrição perimétrica no memorial descritivo que acompanha esta planta.'] : []),
   ];
   if (areas.some((a) => !a.validated)) list.push('* Área em versão ainda não validada tecnicamente.');
   else if (areas.length) list.push('Áreas na última versão validada tecnicamente.');
@@ -814,4 +909,49 @@ export function rampColor(t: number): RGB {
   const k = s1 === s0 ? 0 : (t - s0) / (s1 - s0);
   const a = hex(c0), b = hex(c1);
   return rgb(a.red + (b.red - a.red) * k, a.green + (b.green - a.green) * k, a.blue + (b.blue - a.blue) * k);
+}
+
+// ───────────── Percurso ─────────────
+
+export const ROUTE_BLUE = hex('#1d5fbf');
+export const ROUTE_START = hex('#15803d');
+export const ROUTE_END = hex('#c62828');
+
+/** Marcador redondo com letra (A = partida, B = destino). */
+export function drawPin(c: Canvas, x: number, y: number, text: string, color: RGB, fs: number, r = 2.2) {
+  c.path(`M ${x - r} ${y} A ${r} ${r} 0 1 0 ${x + r} ${y} A ${r} ${r} 0 1 0 ${x - r} ${y} Z`, { fill: color, stroke: WHITE, width: r * 0.22 });
+  const size = r * 1.25 * PT * 0.85;
+  c.text(text, x, y - (size * 0.72) / PT / 2, size, { bold: true, color: WHITE, align: 'center' });
+  void fs;
+}
+
+/** Número da manobra (círculo branco com borda azul). */
+export function drawStepMark(c: Canvas, x: number, y: number, text: string, fs: number) {
+  const r = text.length > 2 ? 1.9 : 1.6;
+  c.path(`M ${x - r} ${y} A ${r} ${r} 0 1 0 ${x + r} ${y} A ${r} ${r} 0 1 0 ${x - r} ${y} Z`, { fill: WHITE, stroke: ROUTE_BLUE, width: 0.3 });
+  const size = Math.min(fs - 1.5, r * 1.15 * PT * 0.8);
+  c.text(text, x, y - (size * 0.72) / PT / 2, size, { bold: true, color: ROUTE_BLUE, align: 'center' });
+}
+
+/** Traçado do percurso e as manobras numeradas (só as que não se sobrepõem a outro marcador). */
+export function drawRoute(c: Canvas, route: RouteData, proj: ReturnType<typeof paperProjection>, fs: number, o: { width?: number; numbers?: boolean } = {}) {
+  const w = o.width ?? 0.9;
+  const pts = simplify(route.geometry.map((p) => proj.project(p)), 0.15);
+  const d = `M ${pts.map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' L ')}`;
+  c.path(d, { stroke: WHITE, width: w + 0.7, strokeOpacity: 0.85 });
+  c.path(d, { stroke: ROUTE_BLUE, width: w });
+  if (lastMileM(route) > 20) {
+    const [x1, y1] = proj.project(route.geometry[route.geometry.length - 1]);
+    const [x2, y2] = proj.project(route.destination.point);
+    c.path(`M ${x1} ${y1} L ${x2} ${y2}`, { stroke: ROUTE_BLUE, width: w * 0.6, dash: [1.2, 0.8] });
+  }
+  if (o.numbers === false) return;
+  const placed: Array<[number, number]> = [proj.project(route.origin.point), proj.project(route.destination.point)];
+  route.steps.forEach((st, i) => {
+    if (i === 0 || i === route.steps.length - 1) return;
+    const [x, y] = proj.project(st.point);
+    if (placed.some(([px, py]) => Math.hypot(px - x, py - y) < 5)) return;
+    placed.push([x, y]);
+    drawStepMark(c, x, y, String(i + 1), fs);
+  });
 }

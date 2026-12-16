@@ -21,7 +21,14 @@ export const SHEET_MM: Record<SheetSize, [number, number]> = {
 /** Largura da coluna lateral (legenda, quadros, carimbo). */
 export const SIDEBAR_MM: Record<SheetSize, number> = { A4: 82, A3: 105, A2: 135, A1: 170, A0: 185 };
 
-export const STANDARD_SCALES = [200, 250, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 7500, 10000, 15000, 20000, 25000, 50000, 100000, 250000];
+/**
+ * Escalas de uso corrente em plantas topográficas e ambientais (múltiplos de 1, 1,25, 1,5, 2, 2,5, 3, 4, 5, 6 e 7,5 × 10ⁿ, com
+ * as escalas recomendadas pela NBR 8196 entre elas). Passos curtos entre uma e outra permitem enquadrar a área sem sobra.
+ */
+export const STANDARD_SCALES = [
+  100, 200, 250, 300, 400, 500, 600, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7500, 10000, 12500, 15000, 20000, 25000,
+  30000, 40000, 50000, 60000, 75000, 100000, 125000, 150000, 200000, 250000, 300000, 400000, 500000, 750000, 1000000, 1500000, 2000000,
+];
 
 export interface Frame {
   sheet: SheetSize;
@@ -115,13 +122,20 @@ export function fittingScale(sheet: SheetSize, widthM: number, heightM: number, 
 /**
  * Folha e escala automáticas conforme a dimensão do projeto:
  * - delimitação: a folha cresce com a maior dimensão da área (até 250 m → A4; 600 m → A3; 1,5 km → A2; 4 km → A1; acima → A0);
- * - localização: mostra o entorno (5× a extensão, no mínimo 2 km), em A4 ou A3.
+ * - localização: mostra o entorno (5× a extensão, no mínimo 2 km), em A4 ou A3;
+ * - percurso: todo o trajeto, da partida ao empreendimento, com folga; A4 até 6 km de extensão, A3 acima.
  */
-export function autoLayout(kind: 'LOCATION' | 'DELIMITATION', points: LngLat[]) {
+export function autoLayout(kind: 'LOCATION' | 'DELIMITATION' | 'ROUTE', points: LngLat[]) {
   if (!points.length) return null;
   const ext = extentMeters(points);
   let { widthM, heightM } = ext;
   let sheet: SheetSize;
+  if (kind === 'ROUTE') {
+    widthM = Math.max(widthM, 400);
+    heightM = Math.max(heightM, 300);
+    sheet = Math.max(widthM, heightM) > 6000 ? 'A3' : 'A4';
+    return { sheet, scaleDenominator: fittingScale(sheet, widthM, heightM, ROUTE_PADDING), center: ext.center, widthM, heightM };
+  }
   if (kind === 'LOCATION') {
     widthM = Math.max(widthM * 5, 2000);
     heightM = Math.max(heightM * 5, 2000 * 0.66);
@@ -139,4 +153,45 @@ export function niceInterval(value: number) {
   const base = 10 ** exp;
   const f = value / base;
   return (f < 1.5 ? 1 : f < 2.25 ? 2 : f < 3.5 ? 2.5 : f < 7.5 ? 5 : 10) * base;
+}
+
+// ───────────── Enquadramento (prévia da folha no mapa) ─────────────
+
+/** Cantos geográficos da moldura do mapa (sentido horário, a partir do canto superior esquerdo). */
+export function frameCorners(sheet: SheetSize, scaleDenominator: number, center: LngLat): LngLat[] {
+  const { map } = frameOf(sheet);
+  const proj = paperProjection(center, scaleDenominator, map);
+  return [[map.x, map.y], [map.x + map.w, map.y], [map.x + map.w, map.y + map.h], [map.x, map.y + map.h]].map((p) => proj.unproject(p as [number, number]));
+}
+
+/**
+ * Quanto o projeto ocupa da moldura do mapa: largura e altura do retângulo envolvente em % da moldura e se ele cabe inteiro
+ * (com 3% de respiro nas bordas). Serve para o indicador de enquadramento do gerador.
+ */
+export function frameFit(sheet: SheetSize, scaleDenominator: number, center: LngLat, points: LngLat[]) {
+  const { map } = frameOf(sheet);
+  if (!points.length) return { widthPct: 0, heightPct: 0, fits: true };
+  const proj = paperProjection(center, scaleDenominator, map);
+  const xy = points.map((p) => proj.project(p));
+  const xs = xy.map((p) => p[0]);
+  const ys = xy.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const mx = map.w * 0.03;
+  const my = map.h * 0.03;
+  return {
+    widthPct: ((x1 - x0) / map.w) * 100,
+    heightPct: ((y1 - y0) / map.h) * 100,
+    fits: x0 >= map.x + mx && x1 <= map.x + map.w - mx && y0 >= map.y + my && y1 <= map.y + map.h - my,
+  };
+}
+
+/** Folga do enquadramento do percurso (A, B e a escala gráfica longe das bordas). */
+export const ROUTE_PADDING = 1.25;
+
+/** Escala vizinha na lista padrão: `dir` = +1 (menor escala, mostra mais terreno) ou -1 (maior escala, mais detalhe). */
+export function stepScale(current: number, dir: 1 | -1) {
+  const i = STANDARD_SCALES.findIndex((s) => s >= current);
+  if (i < 0) return STANDARD_SCALES[STANDARD_SCALES.length - 1];
+  if (dir === 1) return STANDARD_SCALES[Math.min(STANDARD_SCALES.length - 1, STANDARD_SCALES[i] === current ? i + 1 : i)];
+  return STANDARD_SCALES[Math.max(0, i - 1)];
 }

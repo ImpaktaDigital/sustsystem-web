@@ -1,14 +1,15 @@
-import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
+import { rgb } from 'pdf-lib';
 import { segment, type LngLat } from '../lib/geodesy';
 import { toUtm } from '../lib/crs';
-import { formatDocument } from '../lib/shared/documents';
-import { BLACK, Canvas, drawContours, drawTable, GRAY, hex, LINE, nf, PT, rampColor, tableHeight, type PlantSpec, type Table } from './buildPlantPdf';
-import { paperProjection, STANDARD_SCALES, type Frame } from './layout';
-import { loadPlantLogo } from './logo';
+import { drawContours, hex, nf, rampColor, type PlantSpec } from './buildPlantPdf';
+import { paperProjection } from './layout';
 import { renderBasemap } from './renderMap';
 import {
   APP_MIN_DEG, autoInterval, contours, degToPct, fetchElevationGrid, RELIEF_SOURCE, reliefOfAreas, RESTRICTED_MIN_DEG, type AreaRelief,
 } from './relief';
+import {
+  BASE_REFERENCES, CW, drawFigureNorth, drawFigureScaleBar, finish, ha, identRows, MX, pct, placeFigure, reportFileName, reportScale, signature, startReport, WHITE,
+} from './reportKit';
 
 /**
  * Relatório técnico de caracterização do relevo (A4 retrato) das áreas de uma planta de relevo: altitudes, declividade
@@ -16,112 +17,11 @@ import {
  * Os números saem do mesmo cálculo do quadro de relevo da planta.
  */
 
-const W = 210;
-const H = 297;
-const MX = 20; // margem lateral
-const TOP = 16;
-const BOTTOM = 281; // acima do rodapé
-const CW = W - 2 * MX;
-const FRAME = { width: W, height: H } as Frame;
-const WHITE = rgb(1, 1, 1);
 const ACCENT = rgb(0.52, 0.33, 0.16);
+const GRAY = rgb(0.42, 0.42, 0.42);
+const DOC_TITLE = 'Relatório técnico de caracterização do relevo';
 
-const formatDate = (iso: string) => iso.split('-').reverse().join('/');
-const longDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
-const revLabel = (r: number) => `R${String(r).padStart(2, '0')}`;
-const pct = (v: number) => `${nf(v, 1)}%`;
-const ha = (v: number) => nf(v, 4);
-
-/** Menor escala padrão em que a extensão (m) cabe na moldura (mm) com folga. */
-function reportScale(widthM: number, heightM: number, boxW: number, boxH: number) {
-  const need = Math.max((widthM * 1000 * 1.25) / boxW, (heightM * 1000 * 1.25) / boxH);
-  return STANDARD_SCALES.find((s) => s >= need) ?? STANDARD_SCALES[STANDARD_SCALES.length - 1];
-}
-
-export function reliefReportFileName(spec: Pick<PlantSpec, 'revision' | 'enterprise' | 'draft'>) {
-  const slug = spec.enterprise.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
-  return `${slug}-relatorio-relevo-${spec.draft ? 'previa' : revLabel(spec.revision)}.pdf`;
-}
-
-/** Texto corrido com quebra de página automática. */
-class Writer {
-  pages: PDFPage[] = [];
-  c!: Canvas;
-  y = TOP;
-  constructor(readonly doc: PDFDocument, readonly font: PDFFont, readonly bold: PDFFont, readonly header: string) {
-    this.addPage();
-  }
-
-  addPage() {
-    const page = this.doc.addPage([W * PT, H * PT]);
-    this.pages.push(page);
-    this.c = new Canvas(page, FRAME, this.font, this.bold);
-    this.y = TOP;
-    if (this.pages.length > 1) {
-      this.c.text(this.header, MX, 10, 7, { color: GRAY, maxWidth: CW });
-      this.c.line(MX, 13.5, W - MX, 13.5, { color: LINE, width: 0.2 });
-      this.y = 19;
-    }
-  }
-
-  /** Garante espaço vertical (mm); senão começa outra página. */
-  ensure(h: number) {
-    if (this.y + h > BOTTOM) this.addPage();
-  }
-
-  heading(s: string) {
-    this.ensure(14);
-    this.y += 3;
-    this.c.text(s, MX, this.y, 10, { bold: true, color: ACCENT });
-    this.y += 6.5;
-  }
-
-  subheading(s: string) {
-    this.ensure(10);
-    this.y += 1;
-    this.c.text(s, MX, this.y, 8.5, { bold: true });
-    this.y += 5;
-  }
-
-  paragraph(s: string, o: { size?: number; color?: typeof BLACK; indent?: number; bold?: boolean } = {}) {
-    const size = o.size ?? 8.5;
-    const lh = (size / PT) * 1.4;
-    const x = MX + (o.indent ?? 0);
-    for (const line of this.c.wrap(s, size, CW - (o.indent ?? 0), o.bold)) {
-      this.ensure(lh);
-      this.c.text(line, x, this.y, size, { color: o.color, bold: o.bold });
-      this.y += lh;
-    }
-    this.y += 1.6;
-  }
-
-  bullet(s: string) {
-    const size = 8.5;
-    const lh = (size / PT) * 1.4;
-    this.c.wrap(s, size, CW - 5).forEach((line, i) => {
-      this.ensure(lh);
-      if (i === 0) this.c.text('•', MX + 1, this.y, size);
-      this.c.text(line, MX + 5, this.y, size);
-      this.y += lh;
-    });
-    this.y += 0.8;
-  }
-
-  table(t: Table, fs = 7) {
-    // Quadros longos são divididos entre páginas
-    let rows = t.rows;
-    let first = true;
-    while (rows.length || first) {
-      const fit = Math.max(1, Math.floor((BOTTOM - this.y - tableHeight(t, 0)) / 3.6));
-      if (fit < Math.min(3, rows.length || 1)) { this.addPage(); continue; }
-      const chunk = rows.slice(0, fit);
-      this.y += drawTable(this.c, first ? t : { ...t, title: `${t.title} (continuação)` }, MX, this.y, CW, chunk, fs) + 2;
-      rows = rows.slice(fit);
-      first = false;
-      if (rows.length) this.addPage();
-    }
-  }
-}
+export const reliefReportFileName = (spec: Pick<PlantSpec, 'revision' | 'enterprise' | 'draft'>) => reportFileName(spec, 'relatorio-relevo');
 
 /** Gera o PDF do relatório. `onProgress` recebe mensagens para exibir ao usuário. */
 export async function buildReliefReport(spec: PlantSpec, onProgress?: (msg: string) => void): Promise<Uint8Array> {
@@ -137,10 +37,11 @@ export async function buildReliefReport(spec: PlantSpec, onProgress?: (msg: stri
   const center: LngLat = [(w + e) / 2, (s + n) / 2];
   const widthM = segment([w, center[1]], [e, center[1]]).distanceM;
   const heightM = segment([center[0], s], [center[0], n]).distanceM;
-  const box = { x: MX, y: 0, w: CW, h: 112 };
-  const scale = reportScale(widthM, heightM, box.w, box.h);
-  const local = paperProjection(center, scale, { x: 0, y: 0, w: box.w, h: box.h });
-  const corners = [local.unproject([0, 0]), local.unproject([box.w, box.h])];
+  const boxW = CW;
+  const boxH = 112;
+  const scale = reportScale(widthM, heightM, boxW, boxH);
+  const local = paperProjection(center, scale, { x: 0, y: 0, w: boxW, h: boxH });
+  const corners = [local.unproject([0, 0]), local.unproject([boxW, boxH])];
   onProgress?.('Carregando as altitudes do terreno…');
   const grid = await fetchElevationGrid([corners[0][0], corners[1][1], corners[1][0], corners[0][1]]);
   const interval = spec.relief?.interval ?? autoInterval(grid.min, grid.max);
@@ -150,65 +51,18 @@ export async function buildReliefReport(spec: PlantSpec, onProgress?: (msg: stri
   onProgress?.('Carregando o mapa do relevo…');
   const dpi = 170;
   const map = await renderBasemap({
-    center, zoom: local.zoomForDpi(dpi), widthMm: box.w, heightMm: box.h, dpi, basemap: 'streets',
+    center, zoom: local.zoomForDpi(dpi), widthMm: boxW, heightMm: boxH, dpi, basemap: 'streets',
     relief: { min: grid.min, max: grid.max, hypsometric },
   });
 
   onProgress?.('Montando o relatório…');
-  const doc = await PDFDocument.create();
-  const docTitle = 'Relatório técnico de caracterização do relevo';
-  doc.setTitle(`${docTitle} — ${spec.enterprise.name} — ${revLabel(spec.revision)}`);
-  doc.setAuthor(spec.responsibleCrea ? `${spec.responsibleName} — ${spec.responsibleCrea}` : spec.responsibleName);
-  doc.setCreator('SustSystem');
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const { doc, wr } = await startReport(spec, { title: DOC_TITLE, titleLines: ['RELATÓRIO TÉCNICO DE', 'CARACTERIZAÇÃO DO RELEVO'], accent: ACCENT });
   const mapImage = await doc.embedJpg(map.jpeg);
-  const logoBytes = spec.logo ? await loadPlantLogo(spec.logo.url) : null;
-  const logo: PDFImage | null = logoBytes ? await doc.embedPng(logoBytes) : null;
-
-  const wr = new Writer(doc, font, bold, `${docTitle} — ${spec.enterprise.name}`);
   let c = wr.c;
 
-  // ── Cabeçalho ──
-  if (logo) {
-    if (spec.logo?.background) c.rect(W - MX - 40, TOP - 4, 40, 16, { fill: hex(spec.logo.background) });
-    c.image(logo, W - MX - 39, TOP - 3, 38, 14);
-  }
-  c.text(spec.organizationName, MX, TOP, 11, { bold: true, maxWidth: CW - (logo ? 46 : 0) });
-  c.text('Documento técnico', MX, TOP + 5.5, 8, { color: GRAY });
-  c.line(MX, TOP + 14, W - MX, TOP + 14, { color: ACCENT, width: 0.6 });
-  c.text('RELATÓRIO TÉCNICO DE', W / 2, TOP + 21, 14, { bold: true, align: 'center' });
-  c.text('CARACTERIZAÇÃO DO RELEVO', W / 2, TOP + 28, 14, { bold: true, align: 'center' });
-  c.text(`${spec.enterprise.name}${spec.enterprise.code ? ` (${spec.enterprise.code})` : ''}`, W / 2, TOP + 36, 9.5, { align: 'center', maxWidth: CW, color: GRAY });
-  wr.y = TOP + 44;
-
   // ── Identificação ──
-  const address = [[spec.enterprise.street, spec.enterprise.number].filter(Boolean).join(', '), spec.enterprise.district, [spec.enterprise.city, spec.enterprise.state].filter(Boolean).join('/')]
-    .filter(Boolean).join(' — ');
   const [ce, cn] = toUtm(center, spec.zone, spec.hemisphere);
-  const ident: Array<[string, string]> = [
-    ['Empreendimento', spec.enterprise.name + (spec.enterprise.code ? ` (${spec.enterprise.code})` : '')],
-    ['Cliente', `${spec.client.tradeName || spec.client.name}${spec.client.document ? ` — ${formatDocument(spec.client.document)}` : ''}`],
-    ['Localização', address || '—'],
-    ...(spec.enterprise.carNumber ? [['CAR', spec.enterprise.carNumber] as [string, string]] : []),
-    ...(spec.enterprise.propertyRegistration ? [['Matrícula', spec.enterprise.propertyRegistration] as [string, string]] : []),
-    ['Coordenadas centrais', `E ${nf(ce, 0)} m · N ${nf(cn, 0)} m — SIRGAS 2000 / UTM ${spec.zone}${spec.hemisphere} (EPSG:${spec.epsg})`],
-    ['Planta de referência', `${spec.title} ${spec.draft ? '(prévia, não emitida)' : `${revLabel(spec.revision)}, emitida em ${formatDate(spec.issueDate)}`}`],
-    ['Responsável técnico', spec.responsibleCrea ? `${spec.responsibleName} — ${spec.responsibleCrea}` : spec.responsibleName],
-  ];
-  const labelW = 38;
-  const identTop = wr.y;
-  for (const [label, value] of ident) {
-    const parts = c.wrap(value, 8.5, CW - labelW - 3);
-    const rowH = Math.max(1, parts.length) * 4.1 + 1.6;
-    c.rect(MX, wr.y, labelW, rowH, { fill: rgb(0.95, 0.95, 0.95) });
-    c.text(label, MX + 1.5, wr.y + 1.3, 7.5, { bold: true, color: GRAY });
-    parts.forEach((p, i) => c.text(p, MX + labelW + 2, wr.y + 1.2 + i * 4.1, 8.5));
-    c.line(MX, wr.y + rowH, W - MX, wr.y + rowH, { color: LINE, width: 0.15 });
-    wr.y += rowH;
-  }
-  c.rect(MX, identTop, CW, wr.y - identTop, { stroke: LINE, width: 0.2 });
-  wr.y += 3;
+  wr.keyValues(identRows(spec, [['Coordenadas centrais', `E ${nf(ce, 0)} m · N ${nf(cn, 0)} m`]]));
 
   // ── 1. Objetivo ──
   wr.heading('1. OBJETIVO');
@@ -217,12 +71,10 @@ export async function buildReliefReport(spec: PlantSpec, onProgress?: (msg: stri
   );
 
   // ── 2. Figura ──
-  wr.heading('2. MAPA DO RELEVO');
-  wr.ensure(box.h + 22);
-  box.y = wr.y;
-  c = wr.c;
-  const proj = paperProjection(center, scale, box);
-  c.page.drawImage(mapImage, { x: box.x * PT, y: (H - box.y - box.h) * PT, width: box.w * PT, height: box.h * PT });
+  wr.heading('2. MAPA DO RELEVO', boxH + 16);
+  const fig = placeFigure(wr, mapImage, center, scale, boxH);
+  const { box, proj } = fig;
+  c = fig.c;
   c.clipTo(box.x, box.y, box.w, box.h, () => {
     drawContours(c, lines, proj, 7);
     for (const a of areas) {
@@ -237,12 +89,9 @@ export async function buildReliefReport(spec: PlantSpec, onProgress?: (msg: stri
       c.label(a.name, cx, cy - 1.5, 6.5, { bold: true, align: 'center' });
     }
   });
-  // Norte e escala
-  c.rect(box.x + box.w - 10, box.y + 3, 7, 10, { fill: WHITE, opacity: 0.85 });
-  c.path(`M ${box.x + box.w - 6.5} ${box.y + 4.2} L ${box.x + box.w - 4.4} ${box.y + 10.4} L ${box.x + box.w - 6.5} ${box.y + 9} Z`, { fill: BLACK });
-  c.path(`M ${box.x + box.w - 6.5} ${box.y + 4.2} L ${box.x + box.w - 8.6} ${box.y + 10.4} L ${box.x + box.w - 6.5} ${box.y + 9} Z`, { fill: WHITE, stroke: BLACK, width: 0.15 });
-  c.text('N', box.x + box.w - 6.5, box.y + 10.6, 6, { bold: true, align: 'center' });
-  c.rect(box.x, box.y, box.w, box.h, { stroke: BLACK, width: 0.3 });
+  drawFigureNorth(c, box);
+  drawFigureScaleBar(c, box, scale);
+  c.rect(box.x, box.y, box.w, box.h, { stroke: rgb(0.1, 0.1, 0.1), width: 0.3 });
   wr.y = box.y + box.h + 2;
   // Legenda da figura
   const ly = wr.y;
@@ -263,7 +112,7 @@ export async function buildReliefReport(spec: PlantSpec, onProgress?: (msg: stri
   c.text('Limite da área', lx + 70, ly, 6.5);
   wr.y = ly + 9;
   wr.paragraph(
-    `Figura 1 — Relevo ${areas.length > 1 ? 'das áreas' : 'da área'} com curvas de nível${hypsometric ? ' e cores por altitude' : ''} sobre sombreamento do terreno. Escala aproximada 1:${scale.toLocaleString('pt-BR')}. Referência viária: © colaboradores do OpenStreetMap.`,
+    `Figura ${wr.nextFigure()} — Relevo ${areas.length > 1 ? 'das áreas' : 'da área'} com curvas de nível${hypsometric ? ' e cores por altitude' : ''} sobre sombreamento do terreno. Escala 1:${scale.toLocaleString('pt-BR')} na impressão em A4. Referência viária: © colaboradores do OpenStreetMap.`,
     { size: 7.5, color: GRAY },
   );
 
@@ -280,7 +129,7 @@ export async function buildReliefReport(spec: PlantSpec, onProgress?: (msg: stri
   // ── 4. Resultados ──
   wr.heading('4. RESULTADOS');
   wr.table({
-    title: 'Quadro 1 — Síntese do relevo por área',
+    title: `Quadro ${wr.nextTable()} — Síntese do relevo por área`,
     columns: [
       { label: 'Área', width: 34 }, { label: 'Sup. (ha)', width: 16, align: 'right' }, { label: 'Alt. mín. (m)', width: 17, align: 'right' },
       { label: 'Alt. média (m)', width: 18, align: 'right' }, { label: 'Alt. máx. (m)', width: 17, align: 'right' }, { label: 'Amplitude (m)', width: 18, align: 'right' },
@@ -296,25 +145,24 @@ export async function buildReliefReport(spec: PlantSpec, onProgress?: (msg: stri
     wr.subheading(`4.${i + 1}. ${r.name}`);
     wr.paragraph(describe(r));
     if (r.lowSample) wr.paragraph(`Atenção: a área contém apenas ${r.cells} células de altitude (cerca de ${nf(r.cellSizeM, 0)} m cada); os resultados são apenas indicativos e devem ser confirmados por levantamento planialtimétrico.`, { size: 7.5, color: rgb(0.7, 0.3, 0.05) });
-    wr.table({
-      title: `Quadro ${i + 2} — Classes de declividade e relevo — ${r.name}`,
+    const rowsTop = wr.table({
+      title: `Quadro ${wr.nextTable()} — Classes de declividade e relevo — ${r.name}`,
       columns: [{ label: 'Relevo (EMBRAPA)', width: 40 }, { label: 'Declividade', width: 30 }, { label: 'Área (ha)', width: 24, align: 'right' }, { label: 'Participação', width: 22, align: 'right' }, { label: '', width: 54 }],
       rows: r.classes.map((k) => [k.label, k.range, ha(k.areaHa), pct(k.pct), '']),
     });
     // Barras de participação na última coluna do quadro (desenhadas sobre as linhas já traçadas)
-    const t0 = wr.y - 2 - 1 - r.classes.length * 3.6;
     const barX = MX + (CW * 116) / 170 + 1;
     const barMax = (CW * 54) / 170 - 2;
     r.classes.forEach((k, j) => {
       if (k.pct <= 0) return;
-      wr.c.rect(barX, t0 + j * 3.6 + 0.9, Math.max(0.3, (barMax * k.pct) / 100), 1.8, { fill: ACCENT, opacity: 0.75 });
+      wr.c.rect(barX, rowsTop + j * 3.6 + 0.9, Math.max(0.3, (barMax * k.pct) / 100), 1.8, { fill: ACCENT, opacity: 0.75 });
     });
   });
 
   // ── 5. Restrições legais ──
   wr.heading('5. DECLIVIDADE E RESTRIÇÕES LEGAIS');
   wr.table({
-    title: `Quadro ${reliefs.length + 2} — Faixas de declividade com restrição (Lei nº 12.651/2012)`,
+    title: `Quadro ${wr.nextTable()} — Faixas de declividade com restrição (Lei nº 12.651/2012)`,
     columns: [
       { label: 'Área', width: 46 }, { label: `${RESTRICTED_MIN_DEG}° a ${APP_MIN_DEG}° (ha)`, width: 26, align: 'right' }, { label: '% da área', width: 18, align: 'right' },
       { label: `Acima de ${APP_MIN_DEG}° (ha)`, width: 26, align: 'right' }, { label: '% da área', width: 18, align: 'right' },
@@ -342,40 +190,17 @@ export async function buildReliefReport(spec: PlantSpec, onProgress?: (msg: stri
   wr.bullet('O modelo SRTM representa a superfície no ano 2000 e pode incluir a altura da vegetação densa e de edificações; alterações posteriores do terreno não estão representadas.');
   wr.bullet('Para projetos de engenharia, terraplenagem e delimitação de APP em campo, recomenda-se levantamento planialtimétrico cadastral.');
 
-  // ── 7. Responsável técnico ──
-  // Título junto com a assinatura (não fica sozinho no pé da página)
-  wr.ensure(58);
-  wr.heading('7. RESPONSÁVEL TÉCNICO');
-  const place = spec.enterprise.city ? `${spec.enterprise.city}${spec.enterprise.state ? `/${spec.enterprise.state}` : ''}, ` : '';
-  wr.paragraph(`${place}${longDate(spec.issueDate)}.`);
-  wr.y += 16;
-  c = wr.c;
-  c.line(W / 2 - 45, wr.y, W / 2 + 45, wr.y, { width: 0.25 });
-  c.text(spec.responsibleName, W / 2, wr.y + 2, 9, { bold: true, align: 'center', maxWidth: 100 });
-  if (spec.responsibleCrea) c.text(spec.responsibleCrea, W / 2, wr.y + 6.5, 8.5, { align: 'center' });
-  c.text('Responsável técnico', W / 2, wr.y + (spec.responsibleCrea ? 11 : 6.5), 8, { align: 'center', color: GRAY });
-  wr.y += spec.responsibleCrea ? 17 : 12.5;
-  c.text('ART nº ____________________________', W / 2, wr.y, 8.5, { align: 'center' });
-  wr.y += 6;
+  // ── 7. Referências ──
+  wr.heading('7. REFERÊNCIAS NORMATIVAS');
+  [
+    'Lei Federal nº 12.651/2012 (Código Florestal) — art. 4º, inciso V (APP em encostas acima de 45°) e art. 11 (áreas de uso restrito entre 25° e 45°).',
+    'EMBRAPA — Sistema Brasileiro de Classificação de Solos: classes de relevo por declividade.',
+    ...BASE_REFERENCES,
+    'ABNT NBR 13133 — Execução de levantamento topográfico (referência para o levantamento planialtimétrico recomendado).',
+  ].forEach((r) => wr.bullet(r));
 
-  // ── Rodapé, marca d'água e numeração ──
-  const total = wr.pages.length;
-  wr.pages.forEach((page, i) => {
-    const pc = new Canvas(page, FRAME, font, bold);
-    pc.line(MX, 285, W - MX, 285, { color: LINE, width: 0.2 });
-    pc.text(`${spec.organizationName} · ${spec.title} ${spec.draft ? '(prévia)' : revLabel(spec.revision)} · ${formatDate(spec.issueDate)}`, MX, 287, 6.5, { color: GRAY, maxWidth: CW - 30 });
-    pc.text(`Página ${i + 1} de ${total}`, W - MX, 287, 6.5, { color: GRAY, align: 'right' });
-    if (spec.draft) {
-      const size = 44;
-      const len = pc.width('PRÉVIA — NÃO EMITIDA', size, true);
-      const angle = Math.atan2(H, W);
-      pc.text('PRÉVIA — NÃO EMITIDA', W / 2 - (len / 2) * Math.cos(angle), H / 2 + (len / 2) * Math.sin(angle), size, {
-        bold: true, color: rgb(0.85, 0.2, 0.2), rotate: (angle * 180) / Math.PI, opacity: 0.18,
-      });
-    }
-  });
-
-  return doc.save();
+  signature(wr, spec, 8);
+  return finish(wr, spec, 'Relatório de relevo');
 }
 
 /** Texto descritivo do relevo de uma área. */

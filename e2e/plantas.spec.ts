@@ -26,6 +26,56 @@ async function openEnterprise(page: Page) {
 
 test.describe.configure({ mode: 'serial' });
 
+/** Aguarda `n` downloads disparados por uma ação (planta + relatório). */
+function collectDownloads(page: Page, n: number) {
+  return new Promise<import('@playwright/test').Download[]>((resolve) => {
+    const list: import('@playwright/test').Download[] = [];
+    const on = (d: import('@playwright/test').Download) => {
+      list.push(d);
+      if (list.length === n) { page.off('download', on); resolve(list); }
+    };
+    page.on('download', on);
+  });
+}
+
+/** Polyline com 6 casas decimais (formato do traçado do Valhalla). */
+function polyline6(points: Array<[number, number]>) {
+  let out = '';
+  let plat = 0, plng = 0;
+  const enc = (v: number) => {
+    let x = v < 0 ? ~(v << 1) : v << 1;
+    while (x >= 0x20) { out += String.fromCharCode((0x20 | (x & 0x1f)) + 63); x >>= 5; }
+    out += String.fromCharCode(x + 63);
+  };
+  for (const [lng, lat] of points) {
+    const la = Math.round(lat * 1e6), ln = Math.round(lng * 1e6);
+    enc(la - plat); enc(ln - plng);
+    plat = la; plng = ln;
+  }
+  return out;
+}
+
+/** Busca de endereços (Photon) e rotas (Valhalla) simuladas: o teste não depende dos serviços públicos. */
+async function mockRouting(page: Page) {
+  await page.route('https://photon.komoot.io/api/**', (route) => route.fulfill({
+    json: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [-46.5333, -23.4689] }, properties: { name: 'Praça Getúlio Vargas', street: 'Praça Getúlio Vargas', district: 'Centro', city: 'Guarulhos', state: 'São Paulo', postcode: '07011-000' } }] },
+  }));
+  await page.route('https://valhalla1.openstreetmap.de/route**', (route) => {
+    const body = JSON.parse(new URL(route.request().url()).searchParams.get('json')!);
+    const [a, b] = body.locations as Array<{ lat: number; lon: number }>;
+    const mid: [number, number] = [a.lon, b.lat];
+    const shape: Array<[number, number]> = [[a.lon, a.lat], mid, [b.lon, b.lat]];
+    return route.fulfill({ json: { trip: {
+      summary: { length: 3.2, time: 420, has_highway: false, has_toll: false, has_ferry: false },
+      legs: [{ shape: polyline6(shape), maneuvers: [
+        { type: 2, instruction: 'Dirija para sul na Rua Dom Pedro II.', street_names: ['Rua Dom Pedro II'], length: 1.4, time: 200, begin_shape_index: 0 },
+        { type: 10, instruction: 'Vire à direita para Avenida Tiradentes.', street_names: ['Avenida Tiradentes'], length: 1.8, time: 220, begin_shape_index: 1 },
+        { type: 4, instruction: 'Você chegou ao seu destino.', length: 0, time: 0, begin_shape_index: 2 },
+      ] }],
+    } } });
+  });
+}
+
 test('engenheira posiciona elemento, gera prévia e emite planta de delimitação', async ({ page }) => {
   test.setTimeout(240_000);
   await login(page, 'engenheira@sustsystem.dev');
@@ -72,20 +122,47 @@ test('engenheira posiciona elemento, gera prévia e emite planta de delimitaçã
   await expect(page.getByRole('textbox', { name: 'Responsável técnico' })).toHaveValue(/^Elisa Engenheira/); // nome · CREA
   await expect(page.getByRole('textbox', { name: 'Cotas (medida de cada lado)' })).toHaveValue('Todas as áreas'); // padrão na delimitação
   await expect(page.getByRole('textbox', { name: 'Fundo da planta' })).toHaveValue('Automático (mapa)'); // projeto com menos de 1 km
-  await page.getByRole('button', { name: 'Gerar prévia' }).click();
+  // Enquadramento: moldura no mapa, escala em passos (−/+) e indicador de ocupação
+  await expect(page.getByTestId('plant-frame-map')).toBeVisible();
+  // Arrastar a moldura reposiciona a planta (o centro deixa de ser o automático)
+  const reset = page.getByRole('button', { name: 'Ajustar automaticamente' });
+  await expect(reset).toBeDisabled();
+  await page.waitForTimeout(1500); // mapa enquadrado
+  const fm = (await page.getByTestId('plant-frame-map').boundingBox())!;
+  await page.mouse.move(fm.x + fm.width / 2, fm.y + fm.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(fm.x + fm.width / 2 + 60, fm.y + fm.height / 2 + 30, { steps: 8 });
+  await page.mouse.up();
+  await expect(reset).toBeEnabled();
+  await reset.click();
+  const scaleBox = page.getByRole('textbox', { name: 'Escala' });
+  await expect(scaleBox).toHaveValue(/^Automática \(1:/);
+  const autoScale = Number((await scaleBox.inputValue()).match(/1:([\d.]+)/)![1].replace(/\./g, ''));
+  await page.getByRole('button', { name: 'Afastar' }).click();
+  const wider = Number((await scaleBox.inputValue()).replace('1:', '').replace(/\./g, ''));
+  expect(wider).toBeGreaterThan(autoScale);
+  await expect(page.getByText('Projeto inteiro na folha.')).toBeVisible();
+  await page.getByRole('button', { name: 'Ajustar automaticamente' }).click();
+  await expect(scaleBox).toHaveValue(/^Automática/);
+  await page.getByRole('button', { name: 'Prévia da planta' }).click();
   await expect(page.getByTestId('plant-preview')).toBeVisible({ timeout: 120_000 });
   await shot(page, '31-planta-previa');
+  await page.getByRole('button', { name: 'Prévia do relatório' }).click();
+  await expect(page.getByTitle('Prévia do relatório')).toBeVisible({ timeout: 120_000 });
 
   const issueButton = page.getByRole('button', { name: /^Emitir R\d{2}$/ });
   const revision = (await issueButton.textContent())!.replace('Emitir ', '');
   await issueButton.click();
-  const [pdf] = await Promise.all([
-    page.waitForEvent('download', { timeout: 120_000 }),
-    page.getByRole('dialog').getByRole('button', { name: 'Emitir e baixar PDF' }).click(),
-  ]);
+  const downloads = collectDownloads(page, 2);
+  await page.getByRole('dialog').getByRole('button', { name: 'Emitir e baixar PDFs' }).click();
+  const [pdf, memorial] = await downloads;
   expect(pdf.suggestedFilename()).toBe(`unidade-fabril-guarulhos-planta-delimitacao-${revision}.pdf`);
-  if (SHOTS) await pdf.saveAs(`${SHOTS}/planta-emitida.pdf`);
+  expect(memorial.suggestedFilename()).toBe(`unidade-fabril-guarulhos-memorial-descritivo-${revision}.pdf`);
+  if (SHOTS) { await pdf.saveAs(`${SHOTS}/planta-emitida.pdf`); await memorial.saveAs(`${SHOTS}/memorial-descritivo.pdf`); }
   await expect(page.getByText(new RegExp(`Planta de delimitação ${revision} emitida`))).toBeVisible();
+  // O banco de testes acumula revisões de execuções anteriores: mostra mais por página para achar a nova
+  await page.getByRole('textbox', { name: 'Resultados por página' }).click();
+  await page.getByRole('option', { name: '50', exact: true }).click();
   await expect(page.getByRole('cell', { name: revision }).first()).toBeVisible();
   // O PDF emitido fica arquivado no storage
   await expect(page.getByRole('row', { name: new RegExp(revision) }).first().getByText(/^Arquivado · /)).toBeVisible();
@@ -99,21 +176,36 @@ test('engenheira posiciona elemento, gera prévia e emite planta de delimitaçã
   expect(again.suggestedFilename()).toBe(`unidade-fabril-guarulhos-planta-delimitacao-${revision}.pdf`);
 });
 
-test('gestor emite planta de localização e configura símbolo', async ({ page }) => {
+test('gestor emite planta de percurso com roteiro e configura símbolo', async ({ page }) => {
   test.setTimeout(240_000);
+  await mockRouting(page);
   await login(page, 'gestor@sustsystem.dev');
   await openEnterprise(page);
   await page.getByRole('tab', { name: 'Plantas' }).click();
   await page.getByRole('button', { name: 'Nova planta' }).click();
-  await page.getByRole('menuitem', { name: 'Planta de localização' }).click();
-  await expect(page.getByRole('heading', { name: 'Nova planta de localização' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Planta de localização' })).toHaveCount(0); // substituída pela de percurso
+  await page.getByRole('menuitem', { name: 'Planta de percurso' }).click();
+  await expect(page.getByRole('heading', { name: 'Nova planta de percurso' })).toBeVisible();
+  await expect(page.getByText('Informe o endereço de partida para traçar o percurso.').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Emitir R\d{2}$/ })).toBeDisabled();
+
+  // Partida como no app de transporte: digita, escolhe a sugestão e a rota é traçada
+  await page.getByTestId('route-origin').fill('Praça Getúlio');
+  await page.getByRole('option', { name: /Praça Getúlio Vargas/ }).click();
+  await expect(page.getByTestId('route-summary')).toContainText('3,2 km');
+  await expect(page.getByTestId('route-summary')).toContainText('3 etapas');
+  await shot(page, '34-percurso-rota');
+  await page.getByRole('button', { name: 'Prévia do relatório' }).click();
+  await expect(page.getByTitle('Prévia do relatório')).toBeVisible({ timeout: 120_000 });
+
   await page.getByRole('button', { name: /^Emitir R\d{2}$/ }).click();
-  const [pdf] = await Promise.all([
-    page.waitForEvent('download', { timeout: 120_000 }),
-    page.getByRole('dialog').getByRole('button', { name: 'Emitir e baixar PDF' }).click(),
-  ]);
-  expect(pdf.suggestedFilename()).toMatch(/planta-localizacao-R\d{2}\.pdf$/);
-  if (SHOTS) await pdf.saveAs(`${SHOTS}/planta-localizacao-emitida.pdf`);
+  const downloads = collectDownloads(page, 2);
+  await page.getByRole('dialog').getByRole('button', { name: 'Emitir e baixar PDFs' }).click();
+  const [pdf, report] = await downloads;
+  expect(pdf.suggestedFilename()).toMatch(/planta-percurso-R\d{2}\.pdf$/);
+  expect(report.suggestedFilename()).toMatch(/relatorio-localizacao-acesso-R\d{2}\.pdf$/);
+  if (SHOTS) { await pdf.saveAs(`${SHOTS}/planta-percurso-emitida.pdf`); await report.saveAs(`${SHOTS}/relatorio-percurso.pdf`); }
+  await expect(page.getByText(/Planta de percurso R\d{2} emitida/)).toBeVisible();
 
   await page.getByRole('link', { name: 'Tipos de área, símbolos e linhas' }).click();
   await page.getByRole('tab', { name: 'Elementos pontuais' }).click();
@@ -124,6 +216,8 @@ test('gestor emite planta de localização e configura símbolo', async ({ page 
   await expect(modal.getByLabel('Sigla')).toHaveValue('CSAO');
   await modal.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByText('Tipo de elemento criado')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Resultados por página' }).first().click();
+  await page.getByRole('option', { name: '50', exact: true }).click();
   await expect(page.getByText(`Caixa separadora ${unique}`)).toBeVisible();
   await shot(page, '33-tipos-elemento');
 });

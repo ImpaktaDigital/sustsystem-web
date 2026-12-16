@@ -12,7 +12,7 @@ import { formatDateTime } from '../../lib/masks';
 import { buildPlantPdf } from '../../plants/buildPlantPdf';
 import { archivePlantPdf, downloadFromUrl } from '../../plants/archive';
 import { plantFileName, savePdf, specFromRecord } from '../../plants/spec';
-import { buildReliefReport, reliefReportFileName } from '../../plants/buildReliefReport';
+import { buildPlantReport, REPORT_LABELS } from '../../plants/reports';
 import { Paged } from '../../components/ListPager';
 
 const rev = (r: number) => `R${String(r).padStart(2, '0')}`;
@@ -55,13 +55,14 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
     setBusy(null);
   };
 
-  /** Relatório técnico de relevo: gerado do registro da revisão (mesmas áreas e opções da planta emitida). */
+  /** Relatório da planta (memorial, localização e acesso, relevo): gerado do registro da revisão, igual ao da emissão. */
   const downloadReport = async (p: PlantSummary) => {
     setBusy(`report:${p.id}`);
     try {
       const spec = specFromRecord(await api.get<PlantRecord>(`/plants/${p.id}`), null);
-      savePdf(await buildReliefReport(spec), reliefReportFileName(spec));
-      notifySuccess(`Relatório de relevo ${rev(p.revision)} gerado`);
+      const report = await buildPlantReport(spec);
+      savePdf(report.bytes, report.fileName);
+      notifySuccess(`${REPORT_LABELS[p.kind]} ${rev(p.revision)} gerado`);
     } catch (e) {
       notifyError(e, (e as Error).message);
     }
@@ -80,7 +81,7 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
             <Menu.Target><Button leftSection={<IconPlus size={16} />}>Nova planta</Button></Menu.Target>
             <Menu.Dropdown>
               <Menu.Item component={Link} to={`/empreendimentos/${enterpriseId}/plantas/nova?tipo=delimitacao`}>Planta de delimitação</Menu.Item>
-              <Menu.Item component={Link} to={`/empreendimentos/${enterpriseId}/plantas/nova?tipo=localizacao`}>Planta de localização</Menu.Item>
+              <Menu.Item component={Link} to={`/empreendimentos/${enterpriseId}/plantas/nova?tipo=percurso`}>Planta de percurso</Menu.Item>
               <Menu.Item component={Link} to={`/empreendimentos/${enterpriseId}/plantas/nova?tipo=relevo`}>Planta de relevo</Menu.Item>
             </Menu.Dropdown>
           </Menu>
@@ -110,9 +111,9 @@ export function PlantsPanel({ enterpriseId }: { enterpriseId: string }) {
                   <Table.Td><Text fz="xs">{formatDateTime(p.createdAt)}</Text><Text fz="xs" c="dimmed">{p.issuedBy?.name}</Text></Table.Td>
                   <Table.Td>
                     <Button size="xs" variant="light" leftSection={<IconDownload size={14} />} loading={busy === p.id} onClick={() => downloadPdf(p)}>Baixar PDF</Button>
-                    {p.kind === 'RELIEF' && (
-                      <Button size="xs" variant="subtle" mt={4} leftSection={<IconFileText size={14} />} loading={busy === `report:${p.id}`} onClick={() => downloadReport(p)}>Relatório de relevo</Button>
-                    )}
+                    <Button size="xs" variant="subtle" mt={4} leftSection={<IconFileText size={14} />} loading={busy === `report:${p.id}`} onClick={() => downloadReport(p)} title={REPORT_LABELS[p.kind]}>
+                      {p.kind === 'DELIMITATION' ? 'Memorial descritivo' : 'Relatório'}
+                    </Button>
                     <Text fz={10} c="dimmed" mt={2} title={p.fileUploadedAt ? `Arquivado em ${formatDateTime(p.fileUploadedAt)}` : 'Revisão sem PDF arquivado: o arquivo é gerado novamente a partir do registro'}>
                       {p.fileUploadedAt ? `Arquivado · ${((p.fileSize ?? 0) / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB` : 'PDF não arquivado'}
                     </Text>

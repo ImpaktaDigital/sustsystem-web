@@ -29,14 +29,15 @@ export function specFromRecord(p: PlantRecord, logo: PlantSpec['logo']): PlantSp
     elements: p.snapshot.elements,
     lines: p.snapshot.lines ?? [],
     relief: p.kind === 'RELIEF' ? p.layout.relief ?? { interval: null, hypsometric: true } : undefined,
+    route: p.kind === 'ROUTE' ? p.layout.route : undefined,
     draft: false,
   };
 }
 
-const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+export const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
 
 export function plantFileName(spec: Pick<PlantSpec, 'kind' | 'revision' | 'enterprise' | 'draft'>) {
-  const kind = { LOCATION: 'planta-localizacao', DELIMITATION: 'planta-delimitacao', RELIEF: 'planta-relevo' }[spec.kind];
+  const kind = { LOCATION: 'planta-localizacao', DELIMITATION: 'planta-delimitacao', RELIEF: 'planta-relevo', ROUTE: 'planta-percurso' }[spec.kind];
   return `${slug(spec.enterprise.name)}-${kind}-${spec.draft ? 'previa' : `R${String(spec.revision).padStart(2, '0')}`}.pdf`;
 }
 
