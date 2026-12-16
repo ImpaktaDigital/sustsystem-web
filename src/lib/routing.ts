@@ -15,6 +15,9 @@ export const isGoogleRoute = (r: Pick<RouteData, 'provider'>) => /google/i.test(
 
 /** A API respondeu que o Google não está configurado (503): não insiste até recarregar a página. */
 let googleOff = false;
+/** Por que a última consulta ao Google não foi usada (mostrado na tela, para diagnóstico). */
+let googleProblem: string | null = null;
+export const googleIssue = () => googleProblem;
 /** Token da sessão de busca do Google (do primeiro caractere digitado até a escolha), para cobrar como uma sessão só. */
 let searchSession: string | null = null;
 const newSession = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -29,17 +32,19 @@ async function viaGoogle<T>(call: () => Promise<T>, signal?: AbortSignal): Promi
   try {
     const out = await call();
     aborted(signal);
+    googleProblem = null;
     return out;
   } catch (e) {
     aborted(signal);
     if (e instanceof ApiError && (e.status === 503 || e.status === 403)) googleOff = true;
+    googleProblem = e instanceof ApiError ? e.message : 'sem resposta da API';
     // 404 do Google na rota = não há caminho; a reserva tenta mesmo assim (outra malha viária)
     return null;
   }
 }
 
 /** Só para os testes. */
-export function resetGoogleState() { googleOff = false; searchSession = null; }
+export function resetGoogleState() { googleOff = false; googleProblem = null; searchSession = null; }
 
 export interface PlaceOption {
   label: string;
@@ -100,7 +105,7 @@ export async function searchPlaces(q: string, near: LngLat | null, signal?: Abor
     return await searchPhoton(q, near, signal);
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
-    throw new Error('A busca de endereços não respondeu. Tente de novo em instantes ou marque a partida no mapa.');
+    throw new Error(`A busca de endereços não respondeu${googleProblem ? ` (${googleProblem})` : ''}. Tente de novo em instantes ou marque a partida no mapa.`);
   }
 }
 
@@ -124,7 +129,7 @@ async function searchPhoton(q: string, near: LngLat | null, signal?: AbortSignal
   const params: Record<string, string> = { q: q.trim(), limit: '7', lang: 'default', countrycode: 'BR' };
   if (near) Object.assign(params, { lat: String(near[1]), lon: String(near[0]), location_bias_scale: '0.3' });
   url.search = new URLSearchParams(params).toString();
-  const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000) });
+  const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(4000)]) : AbortSignal.timeout(4000) });
   if (!res.ok) throw new Error(`A busca de endereços respondeu ${res.status}`);
   const data = (await res.json()) as { features: PhotonFeature[] };
   const seen = new Set<string>();
