@@ -18,7 +18,7 @@ import { notifyError, notifySuccess } from '../../components/notify';
 import { epsgOf, suggestedUtm } from '../../lib/crs';
 import { reverseGeocode } from '../../lib/geocode';
 import { centroid, formatHa, formatMeters, type LngLat } from '../../lib/geodesy';
-import { computeRoute, formatDistance, formatDuration, lastMileM, mainRoads, resolvePlace, searchPlaces, type PlaceOption } from '../../lib/routing';
+import { computeRoute, formatDistance, formatDuration, lastMileM, mainRoads, googleIssue, resolvePlace, searchPlaces, type PlaceOption } from '../../lib/routing';
 import { buildPlantPdf, type PlantSpec } from '../../plants/buildPlantPdf';
 import { autoBasemap, autoLayout, fittingScale, frameCorners, frameFit, maxExtentMeters, ROUTE_PADDING, SHEET_SIZES, STANDARD_SCALES, stepScale, type SheetSize } from '../../plants/layout';
 import { archivePlantPdf } from '../../plants/archive';
@@ -441,7 +441,8 @@ export function PlantGeneratorPage() {
                     }}
                     comboboxProps={{ withinPortal: true }}
                     error={searchError ?? undefined}
-                    description={originOptions.some((o) => o.placeId) ? 'Sugestões do Google Maps' : undefined}
+                    description={originOptions.some((o) => o.placeId) ? 'Sugestões do Google Maps'
+                      : originOptions.length && googleIssue() ? `Google Maps indisponível (${googleIssue()}). Sugestões do OpenStreetMap.` : undefined}
                     data-testid="route-origin"
                   />
                   <Group gap="xs">

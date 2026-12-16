@@ -71,3 +71,15 @@ describe('busca e rota: Google pela API, com reserva no serviço livre', () => {
     expect(routing.isGoogleRoute(r)).toBe(false);
   });
 });
+
+describe('diagnóstico do Google', () => {
+  it('guarda o motivo da recusa e o mostra quando a reserva também falha', async () => {
+    routing.resetGoogleState();
+    get.mockReset();
+    get.mockRejectedValue(new ApiError(502, 'Google Maps recusou a consulta: a API não está ativada no projeto do Google Cloud'));
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    await expect(routing.searchPlaces('prefeitura de crateús', null)).rejects.toThrow(/não está ativada/);
+    expect(routing.googleIssue()).toMatch(/não está ativada/);
+    vi.unstubAllGlobals();
+  });
+});
