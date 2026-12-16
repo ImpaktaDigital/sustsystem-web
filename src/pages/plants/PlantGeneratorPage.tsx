@@ -1,11 +1,10 @@
 import { usePlantLogo } from '../../brand/BrandContext';
 import {
-  ActionIcon, Alert, Autocomplete, Badge, Box, Button, Card, Checkbox, Grid, Group, Loader, MultiSelect, Progress, Radio, SegmentedControl, Select, Stack, Switch, Text,
+  ActionIcon, Alert, Badge, Box, Button, Card, Checkbox, Grid, Group, Loader, MultiSelect, Progress, Radio, SegmentedControl, Select, Stack, Switch, Text,
   TextInput, Title, Tooltip,
 } from '@mantine/core';
-import { useDebouncedValue } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
-import { IconCurrentLocation, IconEye, IconFileCheck, IconFileText, IconFocusCentered, IconMapPin, IconMinus, IconPlus, IconRoute, IconX } from '@tabler/icons-react';
+import { IconEye, IconFileCheck, IconFileText, IconFocusCentered, IconMinus, IconPlus } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -16,9 +15,8 @@ import { useAuth } from '../../auth/AuthContext';
 import { LoadingBlock, PageHeader } from '../../components/common';
 import { notifyError, notifySuccess } from '../../components/notify';
 import { epsgOf, suggestedUtm } from '../../lib/crs';
-import { reverseGeocode } from '../../lib/geocode';
 import { centroid, formatHa, formatMeters, type LngLat } from '../../lib/geodesy';
-import { computeRoute, formatDistance, formatDuration, lastMileM, mainRoads, googleIssue, resolvePlace, searchPlaces, type PlaceOption } from '../../lib/routing';
+import { computeRoute, lastMileM } from '../../lib/routing';
 import { buildPlantPdf, type PlantSpec } from '../../plants/buildPlantPdf';
 import { autoBasemap, autoLayout, fittingScale, frameCorners, frameFit, maxExtentMeters, ROUTE_PADDING, SHEET_SIZES, STANDARD_SCALES, stepScale, type SheetSize } from '../../plants/layout';
 import { archivePlantPdf } from '../../plants/archive';
@@ -27,6 +25,7 @@ import { plantFileName, savePdf, specFromRecord } from '../../plants/spec';
 import { creaRequiredFor } from '../../lib/shared';
 import { SymbolIcon } from '../editor/ElementPanel';
 import { PlantFrameMap, ROUTE_COLOR, type FrameMapPoint } from './PlantFrameMap';
+import { RoutePlanner } from './RoutePlanner';
 
 const today = () => {
   const d = new Date();
@@ -84,16 +83,10 @@ export function PlantGeneratorPage() {
   const initialized = useRef(false);
 
   // ── Percurso ──
-  const [originQuery, setOriginQuery] = useState('');
-  const [debouncedQuery] = useDebouncedValue(originQuery, 350);
-  const [originOptions, setOriginOptions] = useState<PlaceOption[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
   const [origin, setOrigin] = useState<{ label: string; point: LngLat } | null>(null);
   const [route, setRoute] = useState<RouteData | null>(null);
   const [routing, setRouting] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
-  const [picking, setPicking] = useState(false);
 
   const currentAreas = currentQ.data ?? [];
   const validatedAreas = validatedQ.data ?? [];
@@ -146,7 +139,6 @@ export function PlantGeneratorPage() {
     setElementTypeIds(k === 'ROUTE' ? new Set() : new Set(elements.map((e) => e.elementTypeId)));
     setLineTypeIds(k === 'ROUTE' ? new Set() : new Set(lines.map((l) => l.lineTypeId)));
     resetFraming();
-    setPicking(false);
     setRevisionNotes('');
   };
 
@@ -173,18 +165,6 @@ export function PlantGeneratorPage() {
   const destinationPoint: LngLat | null = enterprisePoint ?? (chosenAreas.length ? centroid(chosenAreas.flatMap((a) => a.currentVersion.geometry.coordinates[0] as LngLat[])) : null);
   const destinationKey = destinationPoint?.join(',');
 
-  // Sugestões de endereço enquanto digita (perto do empreendimento primeiro)
-  useEffect(() => {
-    if (kind !== 'ROUTE' || debouncedQuery.trim().length < 3 || debouncedQuery === origin?.label) { setOriginOptions([]); setSearchError(null); return; }
-    const ctrl = new AbortController();
-    setSearching(true);
-    searchPlaces(debouncedQuery, destinationPoint, ctrl.signal)
-      .then((opts) => { setOriginOptions(opts); setSearchError(opts.length ? null : 'Nenhum endereço encontrado. Inclua número, bairro ou cidade, ou marque a partida no mapa.'); })
-      .catch((e) => { if ((e as Error).name !== 'AbortError') { setOriginOptions([]); setSearchError((e as Error).message); } })
-      .finally(() => { if (!ctrl.signal.aborted) setSearching(false); });
-    return () => ctrl.abort();
-  }, [debouncedQuery, kind]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Rota traçada assim que há partida e destino
   useEffect(() => {
     if (kind !== 'ROUTE' || !origin || !destinationPoint || !enterprise) { setRoute(null); return; }
@@ -197,41 +177,6 @@ export function PlantGeneratorPage() {
       .finally(() => { if (!ctrl.signal.aborted) setRouting(false); });
     return () => ctrl.abort();
   }, [origin, destinationKey, kind, enterprise?.name]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const chooseOrigin = async (value: string) => {
-    const opt = originOptions.find((o) => optionValue(o) === value);
-    if (!opt) return;
-    const typed = [opt.label, opt.detail].filter(Boolean).join(' — ');
-    setOriginQuery(typed);
-    setOriginOptions([]);
-    setSearchError(null);
-    try {
-      setSearching(true);
-      const place = await resolvePlace(opt);
-      setOrigin(place);
-      setOriginQuery(place.label);
-    } catch (e) {
-      setSearchError((e as Error).message);
-    } finally {
-      setSearching(false);
-    }
-  };
-
-  const pickOrigin = async (p: LngLat) => {
-    setPicking(false);
-    const coords = `${p[1].toFixed(6)}, ${p[0].toFixed(6)}`;
-    let label = `Ponto marcado no mapa (${coords})`;
-    try {
-      const r = await reverseGeocode(p[1], p[0]);
-      if (r) label = [[r.street, r.number].filter(Boolean).join(', '), r.district, [r.city, r.state].filter(Boolean).join('/')].filter(Boolean).join(' — ') || label;
-    } catch {
-      // sem endereço: fica a coordenada
-    }
-    setOrigin({ label, point: p });
-    setOriginQuery(label);
-  };
-
-  const clearOrigin = () => { setOrigin(null); setOriginQuery(''); setRoute(null); setRouteError(null); setSearchError(null); };
 
   /** Pontos que a planta precisa mostrar (definem a folha, a escala e o centro automáticos). */
   const contentPoints = useMemo(() => {
@@ -421,47 +366,6 @@ export function PlantGeneratorPage() {
               </Stack>
             </Card>
 
-            {kind === 'ROUTE' && (
-              <Card withBorder padding="md">
-                <Title order={6} mb="xs">Percurso</Title>
-                <Stack gap="xs">
-                  <Autocomplete
-                    label="Partida" withAsterisk
-                    placeholder="Endereço, local ou coordenadas (lat, long)"
-                    leftSection={<IconMapPin size={16} color="#15803d" />}
-                    rightSection={searching ? <Loader size={14} /> : origin ? <ActionIcon variant="subtle" color="gray" size="sm" onClick={clearOrigin} aria-label="Limpar partida"><IconX size={14} /></ActionIcon> : null}
-                    value={originQuery}
-                    onChange={(v) => { setOriginQuery(v); if (origin && v !== origin.label) setOrigin(null); }}
-                    data={originOptions.map(optionValue)}
-                    filter={({ options }) => options}
-                    onOptionSubmit={chooseOrigin}
-                    renderOption={({ option }) => {
-                      const o = originOptions.find((x) => optionValue(x) === option.value);
-                      return <div><Text fz="sm">{o?.label ?? option.value}</Text>{o?.detail && <Text fz="xs" c="dimmed">{o.detail}</Text>}</div>;
-                    }}
-                    comboboxProps={{ withinPortal: true }}
-                    error={searchError ?? undefined}
-                    description={originOptions.some((o) => o.placeId) ? 'Sugestões do Google Maps'
-                      : originOptions.length && googleIssue() ? `Google Maps indisponível (${googleIssue()}). Sugestões do OpenStreetMap.` : undefined}
-                    data-testid="route-origin"
-                  />
-                  <Group gap="xs">
-                    <Button size="xs" variant={picking ? 'filled' : 'light'} leftSection={<IconCurrentLocation size={14} />} onClick={() => setPicking((p) => !p)}>
-                      {picking ? 'Clique no mapa…' : 'Marcar partida no mapa'}
-                    </Button>
-                  </Group>
-                  <TextInput
-                    label="Destino" readOnly variant="filled" leftSection={<IconMapPin size={16} color="#c62828" />}
-                    value={destinationPoint ? `${enterprise.name}${enterprisePoint ? '' : ' (centro das áreas)'}` : 'Sem localização cadastrada'}
-                    description={enterprisePoint ? 'Ponto de localização do empreendimento' : undefined}
-                  />
-                  {routing && <Group gap="xs"><Loader size="xs" /><Text fz="sm">Traçando a rota…</Text></Group>}
-                  {routeError && <Alert variant="light" color="red" p="xs" fz="sm">{routeError}</Alert>}
-                  {route && !routing && <RouteSummary route={route} />}
-                </Stack>
-              </Card>
-            )}
-
             <Card withBorder padding="md">
               <Title order={6} mb="xs">Áreas</Title>
               <Radio.Group value={source} onChange={(v) => changeSource(v as 'validated' | 'current')}>
@@ -618,13 +522,22 @@ export function PlantGeneratorPage() {
 
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack>
+            {kind === 'ROUTE' && (
+              <RoutePlanner
+                destination={destinationPoint ? { label: enterprise.name, point: destinationPoint } : null}
+                destinationNote={enterprisePoint ? 'Ponto de localização do empreendimento' : destinationPoint ? 'Centro das áreas selecionadas (empreendimento sem ponto de localização)' : undefined}
+                origin={origin}
+                onOrigin={setOrigin}
+                route={route}
+                routing={routing}
+                routeError={routeError}
+              />
+            )}
             <Card withBorder padding="md">
               <Group justify="space-between" mb="xs">
                 <div>
-                  <Title order={5}>Enquadramento</Title>
-                  <Text fz="xs" c="dimmed">
-                    {picking ? 'Clique no mapa para marcar a partida.' : 'O retângulo tracejado é a moldura do mapa na folha. Arraste-o para reposicionar; use − e + para mudar a escala.'}
-                  </Text>
+                  <Title order={5}>{kind === 'ROUTE' ? 'Enquadramento na folha' : 'Enquadramento'}</Title>
+                  <Text fz="xs" c="dimmed">O retângulo tracejado é a moldura do mapa na folha. Arraste-o para reposicionar; use − e + para mudar a escala.</Text>
                 </div>
                 {layout && <Badge variant="light" size="lg">{layout.sheetSize} · {scaleLabel(layout.scaleDenominator)}</Badge>}
               </Group>
@@ -636,7 +549,6 @@ export function PlantGeneratorPage() {
                 polygons={framePolygons}
                 lines={frameLines}
                 points={framePoints}
-                onPick={picking ? pickOrigin : undefined}
                 fitKey={fitKey}
               />
             </Card>
@@ -682,32 +594,3 @@ export function PlantGeneratorPage() {
   );
 }
 
-const optionValue = (o: PlaceOption) => `${o.label}${o.detail ? ` — ${o.detail}` : ''}`;
-
-/** Resumo do percurso traçado: distância, tempo, vias principais e avisos. */
-function RouteSummary({ route }: { route: RouteData }) {
-  const roads = mainRoads(route, 3);
-  const last = lastMileM(route);
-  return (
-    <Box p="xs" style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 8 }} data-testid="route-summary">
-      <Group gap="xs" mb={4}>
-        <IconRoute size={18} color={ROUTE_COLOR} />
-        <Text fw={700}>{formatDistance(route.distanceM)}</Text>
-        <Text c="dimmed">·</Text>
-        <Text fw={600}>{formatDuration(route.durationS)}</Text>
-        <Text fz="xs" c="dimmed">({route.steps.length} etapas)</Text>
-      </Group>
-      {roads.length > 0 && <Text fz="xs" c="dimmed">Via {roads.map((r) => r.name).join(', ')}</Text>}
-      <Group gap={4} mt={4}>
-        {route.hasHighway && <Badge size="xs" variant="light">Rodovia</Badge>}
-        {route.hasToll && <Badge size="xs" variant="light" color="orange">Pedágio</Badge>}
-        {route.hasFerry && <Badge size="xs" variant="light" color="cyan">Balsa</Badge>}
-      </Group>
-      {last > 100 && (
-        <Text fz="xs" c="orange" mt={4}>
-          O ponto do empreendimento fica a {formatDistance(last)} da via mapeada mais próxima; o trecho final sai tracejado (acesso a confirmar em campo).
-        </Text>
-      )}
-    </Box>
-  );
-}
